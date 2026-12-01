@@ -1,7 +1,11 @@
 .venv/
 __pycache__/
 *.pyc
-outputs/
+# outputs/ 大多可用程式重跑，不上傳；
+# 但素材（AI Studio 手動生成的圖、行銷改過的文案與腳本）無法重現，要上傳
+outputs/*
+!outputs/.gitkeep
+!outputs/素材_*/
 ~$*.xlsx
 .DS_Store
 .env
