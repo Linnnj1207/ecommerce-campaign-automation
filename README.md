@@ -58,7 +58,8 @@ python run_all.py
 ## 上傳到 GitHub
 
 1. VS Code 左側「原始碼控制」圖示 → **Publish to GitHub**。
-2. 選 **Private repository**（`data/` 含公司訂單與成本資料，不要公開）。
+2. 選 Public 或 Private 皆可：`data/` 內的訂單、成本、廣告資料都是**虛構的課程案例**，不含真實公司或會員資料。
+   若日後換成真實資料，請改用 **Private repository**。`.env`（Gemini 金鑰）已排除，不會上傳。
 3. `outputs/` 已在 `.gitignore` 排除，不會上傳；需要時重新執行即可產生。
 
 ---
