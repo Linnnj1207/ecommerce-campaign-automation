@@ -32,6 +32,20 @@ python src/proposal_gen.py --month 2026-12
 前 14 欄與 `data/提案_2026-12.csv` 相同，後面加上 R03 其餘欄位與毛利試算。主管核准後把審核狀態改成「審核通過」，就能直接產碼：
 `python src/coupon_gen.py --proposals data/提案_2026-12_AI草稿.csv`
 
+### 12 月文案與素材（R20–R25，只做審核通過的提案）
+
+```powershell
+python src/creative_gen.py copy --month 2026-12      # Gemini 寫各平台文案、短影音腳本、生圖提示詞
+python src/creative_gen.py compose --month 2026-12   # 程式裁圖並疊上主副標、優惠、優惠碼
+```
+
+產出在 `outputs/素材_2026-12/`：`文案_2026-12.xlsx`、`生圖提示詞_2026-12.md`、`腳本_D2612xx.md`、`成品/` 方圖與限動直圖。
+- 程式檢核：需輸入碼的活動，碼一定要出現在文案與短影音字幕（R22）；腳本 15–30 秒（R24）
+- 生圖：免費方案的金鑰不能呼叫生圖模型，所以照 `生圖提示詞_2026-12.md` 到 AI Studio 手動生成，
+  存成 `原圖/D2612xx_方圖.png`、`D2612xx_直圖.png` 再跑 `compose`；方圖、直圖都附上同一張模特參考圖（R23）
+- 碼與標題由程式疊字，不讓 AI 畫字（避免錯字）；還沒放圖時會用提案主色當底預覽版型
+- 腳本由行銷修改後，把檔案裡的「狀態：待確認」改成「狀態：已確認」才做影片（R24）
+
 **金鑰**：到 Google AI Studio 申請 API key，在專案根目錄建立 `.env`，寫一行 `GEMINI_API_KEY=你的金鑰`（`.env` 已排除，不會上傳 GitHub）。
 不呼叫 API 的用法：`--prompt-only` 只輸出提示詞；`--from-json outputs/提案_AI回應_2026-12.json` 用存下的回應重算毛利。
 

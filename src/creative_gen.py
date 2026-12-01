@@ -1,0 +1,411 @@
+"""文案與素材產生器（R20–R25）。
+
+只處理「審核通過」的提案（R08）。分兩步：
+
+1) 文案、短影音腳本、生圖提示詞（Gemini 寫字、程式檢核）
+    python src/creative_gen.py copy --month 2026-12
+
+2) 方圖 1:1、限動直圖 9:16（程式裁圖＋疊字，碼與主副標不交給 AI 畫，避免寫錯字）
+    python src/creative_gen.py compose --month 2026-12
+
+    圖片來源：依「生圖提示詞」在 AI Studio／Google Flow 生成後，存成
+        outputs/素材_2026-12/原圖/D261202_方圖.png、D261202_直圖.png
+    （jpg 也可以）。還沒放圖時會用提案主色當底，先看版型。
+
+產出（outputs/素材_2026-12/）：
+- 文案_2026-12.xlsx         各平台文案（行銷改這份）
+- 生圖提示詞_2026-12.md     每檔：模特參考圖 → 方圖 → 直圖，同一位模特（R23）
+- 腳本_D2612xx.md           投短影音的活動先出腳本（R24），行銷改完把「狀態：待確認」改成「狀態：已確認」才做影片
+- 成品/D2612xx_方圖.png、D2612xx_直圖.png
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+from pathlib import Path
+
+import pandas as pd
+from PIL import Image, ImageDraw, ImageFont
+
+from common import OUT, ROOT, load_config
+from proposal_gen import GeminiChat
+
+PLATFORM_ITEMS = {
+    "社群": "貼文（150 字內，含 3–5 個 hashtag）",
+    "搜尋": "標題×3（各 15 字內）、說明×2（各 45 字內）",
+    "短影音": "影片說明（60 字內，含 hashtag）",
+    "通訊軟體": "推播訊息（60 字內）",
+    "聯播網": "橫幅標語（20 字內）、說明（40 字內）",
+}
+# 這些項目太短放不下碼，其他項目一定要寫出碼（R22）
+SHORT_ITEMS = ("標題", "標語")
+FONT_DIR = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+
+
+def load_approved(path: Path, month: str) -> tuple[pd.DataFrame, list[str]]:
+    props = pd.read_csv(path, encoding="utf-8-sig", dtype=str).fillna("")
+    skipped = [f"{r['提案編號']} {r['活動名稱']}：審核狀態「{r['審核狀態']}」，未核准不做素材（R08）"
+               for r in props.to_dict("records") if r["審核狀態"] != "審核通過"]
+    approved = props[props["審核狀態"] == "審核通過"].copy()
+    # 優惠碼以產碼程式的結果為準（可能加了年月尾碼），沒有就用 lumi + 關鍵字
+    codes = {}
+    xlsx = OUT / f"優惠碼設定_{month}.xlsx"
+    if xlsx.exists():
+        df = pd.read_excel(xlsx, sheet_name="優惠碼設定", dtype=str)
+        codes = dict(zip(df["提案"], df["優惠碼"]))
+    prefix = load_config("rules.toml")["coupon"]["prefix"]
+    approved["優惠碼"] = [codes.get(r["提案編號"]) or (prefix + r["代碼關鍵字"] if r["代碼關鍵字"] else "")
+                         for r in approved.to_dict("records")]
+    return approved, skipped
+
+
+# ============================================================
+# 1. 文案、腳本、生圖提示詞
+# ============================================================
+
+def build_prompt(approved: pd.DataFrame) -> str:
+    items = []
+    for r in approved.to_dict("records"):
+        plats = [p for p in r["投放平台"].split(";") if p]
+        items.append({k: r[k] for k in ["提案編號", "活動名稱", "優惠類型", "開始日", "結束日", "對象", "優惠內容",
+                                        "門檻", "主標", "副標", "排版色系參考", "模特參考"]}
+                     | {"優惠碼": r["優惠碼"] or "（不需輸入代碼）", "投放平台": plats,
+                        "要寫的文案": {p: PLATFORM_ITEMS[p] for p in plats if p in PLATFORM_ITEMS},
+                        "需要短影音腳本": "短影音" in plats})
+    return f"""你是 lumi（保養品＋美容課程電商）的資深文案與視覺企劃。以下是主管已核准的活動，請產出文案與素材所需的文字。
+
+## 規則
+- 主標、副標、優惠內容、日期照提案，不可自己改優惠或加碼（R20）。
+- 有「優惠碼」的活動，碼要原封不動寫出來（例如「結帳輸入 lumi跨年」）：社群貼文、推播訊息、影片說明、聯播網說明、短影音字幕都要出現；搜尋標題與橫幅標語太短可以不放（R22）。
+- 生圖提示詞用英文，給 Gemini 生圖模型用：
+  - 「模特參考圖提示詞」：依提案的模特參考，產生一張半身人像，作為同一檔所有素材的同一位模特（R23）。必須是 AI 生成的虛擬人物，不得模仿真實名人。
+  - 「方圖提示詞」「直圖提示詞」：開頭寫 "Using the same woman from the reference image"，描述場景、動作、商品（瓶罐不要出現品牌字）、光線、色調（照排版色系參考）。
+  - 三個提示詞都要寫 "no text, no letters, no logos"，並留空間：方圖下方 40%、直圖下方 35% 保持簡潔，臉放在畫面上半部（程式之後會在下方疊上標題與優惠碼）。
+  - 色調用文字描述（例如 deep midnight navy blue），不要寫色碼（#0B132B），生圖模型會把色碼畫成字。
+  - lumi 是台灣品牌：城市場景用台北（例如 Taipei 101、台北夜景），不要用其他城市的地標。
+  - 方圖、直圖裡模特要拿本檔活動的商品（無品牌瓶罐）或呈現課程情境；不要出現酒精飲料、酒杯（保養品廣告不宜，平台也會限制）。
+  - 短影音的影片生成提示詞同樣遵守以上規則。
+- 需要短影音腳本的活動：9:16 直式，總長 15–30 秒，4–6 個分鏡；每個分鏡寫秒數、畫面、旁白、字幕；最後一個分鏡要出現優惠內容（有碼的要出現碼）。另外給每個分鏡一段英文的影片生成提示詞（同一位模特）。
+
+## 輸出
+只輸出 JSON：
+{{"素材": [{{
+  "提案編號": "",
+  "文案": [{{"平台": "社群", "項目": "貼文", "內容": ""}}],
+  "模特參考圖提示詞": "", "方圖提示詞": "", "直圖提示詞": "",
+  "短影音腳本": {{"總秒數": 20, "分鏡": [{{"秒數": "0–3", "畫面": "", "旁白": "", "字幕": "", "影片提示詞": ""}}]}}
+}}]}}
+（不需要短影音腳本的活動，「短影音腳本」填 null；搜尋的標題×3 請拆成 3 筆，項目寫「標題1」「標題2」「標題3」，說明同理）
+
+## 已核准活動
+{json.dumps(items, ensure_ascii=False, indent=1)}
+"""
+
+
+def _seconds(s: str) -> tuple[float, float] | None:
+    m = re.findall(r"\d+(?:\.\d+)?", str(s))
+    return (float(m[0]), float(m[-1])) if m else None
+
+
+def check(creatives: list[dict], approved: pd.DataFrame) -> list[str]:
+    errors = []
+    by_id = {c.get("提案編號"): c for c in creatives}
+    for r in approved.to_dict("records"):
+        pid, code = r["提案編號"], r["優惠碼"]
+        c = by_id.get(pid)
+        if not c:
+            errors.append(f"{pid}：缺少這檔的素材")
+            continue
+        plats = [p for p in r["投放平台"].split(";") if p in PLATFORM_ITEMS]
+        got = {x.get("平台") for x in c.get("文案", [])}
+        for p in plats:
+            if p not in got:
+                errors.append(f"{pid}：缺少「{p}」文案")
+        if code:
+            for x in c.get("文案", []):
+                if not any(k in x.get("項目", "") for k in SHORT_ITEMS) and code not in x.get("內容", ""):
+                    errors.append(f"{pid}：{x.get('平台')}「{x.get('項目')}」沒有寫出優惠碼 {code}（R22）")
+        for k in ["模特參考圖提示詞", "方圖提示詞", "直圖提示詞"]:
+            if not str(c.get(k, "")).strip():
+                errors.append(f"{pid}：缺少「{k}」")
+        script = c.get("短影音腳本")
+        if "短影音" in plats:
+            scenes = (script or {}).get("分鏡") or []
+            if not scenes:
+                errors.append(f"{pid}：投短影音平台，需要短影音腳本（R24）")
+                continue
+            end = max((_seconds(s.get("秒數")) or (0, 0))[1] for s in scenes)
+            if not 15 <= end <= 30:
+                errors.append(f"{pid}：腳本總長 {end:g} 秒，需要 15–30 秒（R24）")
+            if code and not any(code in str(s.get("字幕", "")) for s in scenes):
+                errors.append(f"{pid}：短影音字幕沒有出現優惠碼 {code}（R22）")
+    return errors
+
+
+def write_copy(creatives: list[dict], approved: pd.DataFrame, folder: Path, month: str, force: bool) -> list[Path]:
+    folder.mkdir(parents=True, exist_ok=True)
+    info = {r["提案編號"]: r for r in approved.to_dict("records")}
+    rows = []
+    for c in creatives:
+        r = info.get(c.get("提案編號"))
+        if r is None:
+            continue
+        for x in c.get("文案", []):
+            rows.append({"提案": r["提案編號"], "活動": r["活動名稱"], "平台": x.get("平台"), "項目": x.get("項目"),
+                         "內容": x.get("內容"), "字數": len(str(x.get("內容", ""))), "主標": r["主標"],
+                         "副標": r["副標"], "優惠碼": r["優惠碼"]})
+    xlsx = folder / f"文案_{month}.xlsx"
+    with pd.ExcelWriter(xlsx) as w:
+        pd.DataFrame(rows).to_excel(w, sheet_name="文案", index=False)
+        w.sheets["文案"].column_dimensions["E"].width = 80
+
+    md = [f"# {month} 生圖提示詞\n",
+          "每一檔依序做三張，**方圖、直圖都要附上第 1 步的模特圖當參考**，才會是同一個人（R23）。\n",
+          "建議工具：AI Studio（https://aistudio.google.com）選生圖模型，或 Google Flow。圖上不要有字，字由程式疊上。\n",
+          "生好後存到 `outputs/素材_" + month + "/原圖/`，檔名照下方指定（png 或 jpg 都可以），再執行：\n",
+          f"```\npython src/creative_gen.py compose --month {month}\n```\n"]
+    for c in creatives:
+        r = info.get(c.get("提案編號"))
+        if r is None:
+            continue
+        pid = r["提案編號"]
+        md += [f"\n## {pid} {r['活動名稱']}\n",
+               f"色系：{r['排版色系參考']}\n\n模特：{r['模特參考']}\n",
+               f"### 1. 模特參考圖 → 存成 `{pid}_模特`（比例 3:4）\n```\n{c['模特參考圖提示詞']}\n```\n",
+               f"### 2. 方圖 → 存成 `{pid}_方圖`（比例 1:1，附上模特參考圖）\n```\n{c['方圖提示詞']}\n```\n",
+               f"### 3. 限動直圖 → 存成 `{pid}_直圖`（比例 9:16，附上模特參考圖）\n```\n{c['直圖提示詞']}\n```\n"]
+    prompts = folder / f"生圖提示詞_{month}.md"
+    prompts.write_text("".join(md), encoding="utf-8")
+    written = [xlsx, prompts]
+
+    for c in creatives:
+        r, script = info.get(c.get("提案編號")), c.get("短影音腳本")
+        if r is None or not script:
+            continue
+        path = folder / f"腳本_{r['提案編號']}.md"
+        if path.exists() and not force:
+            print(f"  {path.name} 已存在（可能行銷改過），不覆蓋；要重寫請加 --force")
+            continue
+        lines = [f"# {r['提案編號']} {r['活動名稱']}｜短影音腳本\n",
+                 "狀態：待確認\n",
+                 "\n> 行銷請直接改這份檔案。改好後把上面那行改成「狀態：已確認」，才會進入影片製作（R24）。\n",
+                 f"\n- 規格：9:16 直式，{script.get('總秒數', '')} 秒（15–30 秒）\n- 主標：{r['主標']}\n- 副標：{r['副標']}\n"
+                 f"- 優惠：{r['優惠內容']}\n- 優惠碼：{r['優惠碼'] or '不需輸入'}\n- 模特：同生圖提示詞的 {r['提案編號']}_模特（R23）\n",
+                 "\n| 秒數 | 畫面 | 旁白 | 字幕 |\n| --- | --- | --- | --- |\n"]
+        for s in script.get("分鏡", []):
+            lines.append("| " + " | ".join(str(s.get(k, "")).replace("|", "／").replace("\n", " ")
+                                            for k in ["秒數", "畫面", "旁白", "字幕"]) + " |\n")
+        lines.append("\n## 各分鏡影片生成提示詞（附上模特參考圖）\n")
+        for s in script.get("分鏡", []):
+            lines.append(f"\n**{s.get('秒數')}**\n```\n{s.get('影片提示詞', '')}\n```\n")
+        path.write_text("".join(lines), encoding="utf-8")
+        written.append(path)
+    return written
+
+
+def run_copy(args, approved, folder):
+    rules = load_config("rules.toml")
+    model = os.environ.get("GEMINI_MODEL") or rules["proposal"]["model"]
+    raw = folder / f"素材_AI回應_{args.month}.json"
+    if args.from_json:
+        creatives = parse_json_any(Path(args.from_json).read_text(encoding="utf-8"))
+        errors = check(creatives, approved)
+    else:
+        chat = GeminiChat(model)
+        print(f"請 Gemini（{model}）寫 {len(approved)} 檔的文案、腳本、生圖提示詞…")
+        text = chat.ask(build_prompt(approved))
+        for attempt in range(rules["proposal"]["max_retries"] + 1):
+            try:
+                creatives = parse_json_any(text)
+                errors = check(creatives, approved)
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError) as e:
+                creatives, errors = [], [f"回應不是規定的 JSON 格式：{e}"]
+            folder.mkdir(parents=True, exist_ok=True)
+            raw.write_text(text, encoding="utf-8")
+            if not errors or attempt == rules["proposal"]["max_retries"]:
+                break
+            print(f"  第 {attempt + 1} 輪有 {len(errors)} 個問題，請 Gemini 修正：")
+            for e in errors:
+                print(f"   - {e}")
+            text = chat.ask("系統檢核發現以下問題，請修正後輸出完整 JSON（全部活動）：\n" + "\n".join(f"- {e}" for e in errors))
+    if not creatives:
+        raise SystemExit("沒有可用的素材：\n" + "\n".join(errors))
+    files = write_copy(creatives, approved, folder, args.month, args.force)
+    print(f"\n=== {args.month} 文案與腳本 ===")
+    for f in files:
+        print(f"  {f.relative_to(ROOT)}")
+    if errors:
+        print("\n⚠ 重試後仍未解決，請行銷手動修改：")
+        for e in errors:
+            print(f"  - {e}")
+    print(f"\n下一步：照 {(folder / f'生圖提示詞_{args.month}.md').relative_to(ROOT)} 生圖，存到 "
+          f"{(folder / '原圖').relative_to(ROOT)}，再執行 python src/creative_gen.py compose --month {args.month}")
+
+
+def parse_json_any(text: str) -> list[dict]:
+    text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
+    data = json.loads(text)
+    return data["素材"] if isinstance(data, dict) else data
+
+
+# ============================================================
+# 2. 疊字合成方圖、直圖
+# ============================================================
+
+def font(bold: bool, size: int) -> ImageFont.FreeTypeFont:
+    for name in (["msjhbd.ttc", "msjh.ttc"] if bold else ["msjh.ttc"]):
+        p = FONT_DIR / name
+        if p.exists():
+            return ImageFont.truetype(str(p), size)
+    return ImageFont.load_default(size)
+
+
+def colors(spec: str) -> tuple[tuple, tuple]:
+    hexes = re.findall(r"#([0-9A-Fa-f]{6})", spec)
+    rgb = [tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) for h in hexes] or [(60, 60, 60)]
+    return rgb[0], rgb[1] if len(rgb) > 1 else (255, 255, 255)
+
+
+def is_light(c) -> bool:
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2] > 160
+
+
+def wrap(draw, text: str, f, width: int) -> list[str]:
+    lines, cur = [], ""
+    for ch in text:
+        if draw.textlength(cur + ch, font=f) > width and cur:
+            lines.append(cur)
+            cur = ch
+        else:
+            cur += ch
+    return lines + ([cur] if cur else [])
+
+
+def find_image(src: Path, pid: str, kind: str) -> Path | None:
+    for ext in ("png", "jpg", "jpeg", "webp"):
+        p = src / f"{pid}_{kind}.{ext}"
+        if p.exists():
+            return p
+    return None
+
+
+def cover(img: Image.Image, size: tuple[int, int]) -> Image.Image:
+    w, h = size
+    s = max(w / img.width, h / img.height)
+    img = img.resize((round(img.width * s), round(img.height * s)), Image.LANCZOS)
+    left, top = (img.width - w) // 2, (img.height - h) // 2
+    return img.crop((left, top, left + w, top + h))
+
+
+def compose_one(r: dict, kind: str, src: Path) -> tuple[Image.Image, bool]:
+    size = (1080, 1080) if kind == "方圖" else (1080, 1920)
+    W, H = size
+    main, accent = colors(r["排版色系參考"])
+    path = find_image(src, r["提案編號"], kind)
+    if path:
+        base = cover(Image.open(path).convert("RGB"), size)
+    else:  # 還沒有 AI 圖：主色漸層當底，先看版型
+        base = Image.new("RGB", size, main)
+        g = ImageDraw.Draw(base)
+        for y in range(H):
+            t = y / H
+            g.line([(0, y), (W, y)], fill=tuple(round(main[i] * (1 - t * 0.35) + accent[i] * t * 0.35) for i in range(3)))
+        g.text((W // 2, H * 0.3), f"（待放入 AI 圖：{r['提案編號']}_{kind}）", font=font(False, 34),
+               fill=accent, anchor="mm")
+    img = base.convert("RGBA")
+
+    panel_h = round(H * (0.40 if kind == "方圖" else 0.35))
+    safe_bottom = 0 if kind == "方圖" else 220          # 限動下方會被回覆框擋住
+    top = H - panel_h - safe_bottom
+    overlay = Image.new("RGBA", size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+    d.rectangle([0, top, W, H], fill=main + (235,))
+    img = Image.alpha_composite(img, overlay)
+    d = ImageDraw.Draw(img)
+    ink = (34, 34, 34) if is_light(main) else (255, 255, 255)
+    pad = 64
+
+    # 品牌字（限動上方避開帳號列）
+    d.text((pad, 60 if kind == "方圖" else 250), "lumi", font=font(True, 52), fill=(255, 255, 255),
+           stroke_width=2, stroke_fill=(0, 0, 0, 90))
+
+    big = 72 if kind == "方圖" else 84
+    y = top + 50
+    for line in wrap(d, r["主標"], font(True, big), W - pad * 2):
+        d.text((pad, y), line, font=font(True, big), fill=ink)
+        y += big + 14
+    y += 6
+    for line in wrap(d, r["副標"], font(False, 40), W - pad * 2):
+        d.text((pad, y), line, font=font(False, 40), fill=ink)
+        y += 52
+    y += 18
+    d.text((pad, y), f"{r['開始日'][5:].replace('-', '/')}–{r['結束日'][5:].replace('-', '/')}",
+           font=font(False, 34), fill=ink)
+
+    offer = re.sub(r"^結帳輸入代碼[，,]?\s*", "", r["優惠內容"])
+    if r["優惠碼"] or len(offer) > 16:  # 優惠內容放在日期下方（短的、無碼的改做成膠囊）
+        y += 52
+        for line in wrap(d, offer, font(True, 40), W - pad * 2):
+            d.text((pad, y), line, font=font(True, 40), fill=ink)
+            y += 52
+    if not r["優惠碼"] and len(offer) <= 16:  # 短的優惠另外做成膠囊，跟碼的位置一致
+        fo = font(True, 52)
+        bw = d.textlength(offer, font=fo) + 80
+        bx, by = (W - pad - bw, H - 130) if kind == "方圖" else (pad, y + 90)
+        d.rounded_rectangle([bx, by, bx + bw, by + 92], radius=46, fill=accent)
+        d.text((bx + 40, by + 46), offer, font=fo, fill=(34, 34, 34) if is_light(accent) else (255, 255, 255), anchor="lm")
+    if r["優惠碼"]:  # R22：碼要清楚放在素材上
+        label, code = "結帳輸入", r["優惠碼"]
+        fl, fc = font(False, 34), font(True, 58)
+        bw = d.textlength(label, font=fl) + d.textlength(code, font=fc) + 90
+        # 方圖放右下角；直圖緊接在文字下方，避免中間空一大塊
+        bx, by = (W - pad - bw, H - 130) if kind == "方圖" else (pad, y + 90)
+        d.rounded_rectangle([bx, by, bx + bw, by + 92], radius=46, fill=accent)
+        code_ink = (34, 34, 34) if is_light(accent) else (255, 255, 255)
+        d.text((bx + 40, by + 46), label, font=fl, fill=code_ink, anchor="lm")
+        d.text((bx + 50 + d.textlength(label, font=fl), by + 46), code, font=fc, fill=code_ink, anchor="lm")
+    return img.convert("RGB"), path is not None
+
+
+def run_compose(args, approved, folder):
+    src, dst = folder / "原圖", folder / "成品"
+    src.mkdir(parents=True, exist_ok=True)
+    dst.mkdir(parents=True, exist_ok=True)
+    print(f"=== {args.month} 方圖／直圖 ===")
+    missing = []
+    for r in approved.to_dict("records"):
+        for kind in ("方圖", "直圖"):
+            img, real = compose_one(r, kind, src)
+            out = dst / f"{r['提案編號']}_{kind}.png"
+            img.save(out)
+            print(f"  {out.relative_to(ROOT)}  {'✓ 已用 AI 圖' if real else '（純色預覽，尚無 AI 圖）'}")
+            if not real:
+                missing.append(f"{r['提案編號']}_{kind}")
+    if missing:
+        print(f"\n還缺的 AI 圖（放進 {src.relative_to(ROOT)}）：" + "、".join(missing))
+
+
+def main():
+    ap = argparse.ArgumentParser(description="文案與素材產生器")
+    ap.add_argument("step", choices=["copy", "compose"], help="copy：文案／腳本／提示詞；compose：疊字合成方圖直圖")
+    ap.add_argument("--month", default="2026-12")
+    ap.add_argument("--proposals", help="提案 CSV（預設 data/提案_<月份>_AI草稿.csv）")
+    ap.add_argument("--from-json", help="copy：不呼叫 API，改讀存下的 Gemini 回應")
+    ap.add_argument("--force", action="store_true", help="copy：覆蓋已存在的腳本檔")
+    args = ap.parse_args()
+
+    path = Path(args.proposals) if args.proposals else ROOT / "data" / f"提案_{args.month}_AI草稿.csv"
+    path = path if path.is_absolute() else ROOT / path
+    approved, skipped = load_approved(path, args.month)
+    for s in skipped:
+        print(f"略過 {s}")
+    if approved.empty:
+        raise SystemExit("沒有審核通過的提案，不做素材（R08）")
+    folder = OUT / f"素材_{args.month}"
+    (run_copy if args.step == "copy" else run_compose)(args, approved, folder)
+
+
+if __name__ == "__main__":
+    main()
