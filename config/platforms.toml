@@ -1,0 +1,106 @@
+# ============================================================
+# 廣告平台欄位對照表（R36）
+# 平台改欄位名稱或新增平台時，只要改這個檔案。
+# 左邊是系統的標準欄位，右邊是該平台匯出檔的欄位名稱。
+# 不存在的欄位留空字串 ""。
+# ============================================================
+
+[A]
+name = "社群"
+file = "平台A*.csv"
+date_format = "%Y-%m-%d"
+tax_rate = 0.0
+[A.columns]
+date = "報告開始"
+campaign = "行銷活動名稱"
+ad = "廣告名稱"
+status = "投遞狀態"
+spend = "花費金額 (TWD)"
+impressions = "曝光次數"
+clicks = "連結點擊次數"
+purchases = "購買次數"
+revenue = "購買金額"
+page_views = "商品頁瀏覽"
+add_to_cart = "加入購物車"
+checkout = "開始結帳"
+friends = ""
+
+[B]
+name = "搜尋"
+file = "平台B*.csv"
+date_format = "%Y/%m/%d"
+tax_rate = 0.0
+[B.columns]
+date = "日期"
+campaign = "廣告活動"
+ad = "關鍵字廣告"
+status = ""
+spend = "費用"
+impressions = "曝光"
+clicks = "點擊"
+purchases = "轉換"          # 此平台把購買叫「轉換」
+revenue = "轉換價值"
+page_views = ""
+add_to_cart = ""
+checkout = ""
+friends = ""
+
+[C]
+name = "短影音"
+file = "平台C*.csv"
+date_format = "%m/%d/%Y"
+tax_rate = 0.0
+[C.columns]
+date = "Date"
+campaign = "Campaign name"
+ad = "Ad name"
+status = ""
+spend = "Cost"
+impressions = "Impressions"
+clicks = "Clicks"
+purchases = "Purchases"
+revenue = "Total purchase value"
+page_views = ""
+add_to_cart = ""
+checkout = ""
+friends = ""
+
+[D]
+name = "通訊軟體"
+file = "平台D*.csv"
+date_format = "%Y/%m/%d"
+tax_rate = 0.0
+[D.columns]
+date = "日期"
+campaign = "活動名稱"
+ad = "廣告名稱"
+status = ""
+spend = "花費"
+impressions = "曝光數"
+clicks = "點擊數"
+purchases = "購買數"
+revenue = "購買金額"
+page_views = ""
+add_to_cart = ""
+checkout = ""
+friends = "好友加入數"
+
+[E]
+name = "聯播網"
+file = "平台E*.csv"
+date_format = "%Y/%m/%d"
+tax_rate = 0.05             # 此平台花費含 5% 營業稅，系統會 ÷ 1.05 還原
+[E.columns]
+date = "日期"
+campaign = "廣告活動"
+ad = "素材"
+status = ""
+spend = "花費（含 5% 營業稅）"
+impressions = "曝光"
+clicks = "點擊"
+purchases = "轉換數"
+revenue = "轉換金額"
+page_views = ""
+add_to_cart = ""
+checkout = ""
+friends = ""
