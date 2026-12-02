@@ -3,18 +3,24 @@
 把行銷每月「算毛利、產優惠碼、算碼成效、整理五個平台寫週報」這些重複工作，交給依逐字稿規則寫成的程式。
 規則都放在 `config/`，行銷可以自己改數字，不用動程式。
 
-本版涵蓋三項純規則計算的驗收：
+五項驗收全部完成：
 
 | 驗收項目 | 指令 | 產出 |
 | --- | --- | --- |
+| 12 月活動提案 | `python src/proposal_gen.py --month 2026-12` | `data/提案_2026-12_AI草稿.csv`（5 案：核准 3、退回 2） |
+| 12 月活動優惠碼 | `python src/coupon_gen.py --proposals data/提案_2026-12_AI草稿.csv` | `outputs/優惠碼_2026-12.txt`、`優惠碼設定_2026-12.xlsx`、`2026年優惠規劃_更新.xlsx` |
 | 10 月優惠碼使用成效 | `python src/coupon_report.py --month 2026-10` | `outputs/優惠碼成效_2026-10.xlsx` |
-| 12 月活動所需優惠碼 | `python src/coupon_gen.py --proposals data/提案_2026-12.csv` | `outputs/優惠碼_2026-12.txt`、`優惠碼設定_2026-12.xlsx`、`2026年優惠規劃_更新.xlsx` |
+| 12 月文案素材＋短影音 | `python src/creative_gen.py copy／compose／video／audio` | `outputs/素材_2026-12/`（文案、方圖、直圖、跨年短影音） |
 | 11/16–11/22 投廣週報 | `python src/weekly_report.py --today 2026-11-27` | `outputs/投廣週報_2026-11-16_2026-11-22.xlsx`、主管摘要 `.md` |
 | （延伸）加碼後追蹤 | `python src/scale_monitor.py --today 2026-11-27` | `outputs/加碼追蹤_2026-11-27.xlsx` |
 
-一次跑完：`python run_all.py`
+**一次跑完：`python run_all.py`**（約 40 秒）
 
-> 廣告文案、素材圖、短影音需要串接 AI（Gemini）與流程工具（n8n），屬於下一階段。
+- 不呼叫任何 AI API：提案用 `data/AI回應/` 存下的 Gemini 回應重算毛利，圖片與影片片段用已生成的檔案，展示時不怕額度用完或模型滿載
+- 不覆蓋主管核准結果（`data/提案_2026-12_AI草稿.csv`）；重算結果另存 `outputs/提案_2026-12_毛利重算.csv`
+- 旁白需要 Windows 內建中文語音；Mac 上這一步會略過，無聲版短影音照常產出
+- 人工步驟不在 run_all 裡：主管核准、碼貼後台、生圖與影片片段、行銷確認腳本
+- 原本的示範提案 `data/提案_2026-12.csv` 仍保留，可用 `python src/coupon_gen.py --proposals data/提案_2026-12.csv` 對照
 
 ### 12 月活動提案（Gemini）
 
@@ -22,7 +28,7 @@
 python src/proposal_gen.py --month 2026-12
 ```
 
-產出 `data/提案_2026-12_AI草稿.csv`（4–6 案，審核狀態皆為「草稿」），以及 Gemini 原始回應 `outputs/提案_AI回應_2026-12.json`。
+產出 `data/提案_2026-12_AI草稿.csv`（4–6 案，審核狀態皆為「草稿」），以及 Gemini 原始回應 `data/AI回應/提案_AI回應_2026-12.json`。
 
 - **程式**先算上月熱銷／滯銷、冷門課程、常見購物籃、12 月既有檔期與已退回內容（R02），交給 Gemini 發想
 - **Gemini** 寫名稱、日期、對象、優惠、主副標、排版色系、模特參考、投放平台，並挑 3 種購買組合（R01、R03）
@@ -64,7 +70,7 @@ python src/creative_gen.py audio --month 2026-12 --id D261203 --music "C:\路徑
 自動挑音樂最飽滿的一段、頭尾淡入淡出；旁白出現時自動壓低音樂；峰值限制在 -1 dB。輸出 `成品/D2612xx_短影音_有聲.mp4`。
 
 **金鑰**：到 Google AI Studio 申請 API key，在專案根目錄建立 `.env`，寫一行 `GEMINI_API_KEY=你的金鑰`（`.env` 已排除，不會上傳 GitHub）。
-不呼叫 API 的用法：`--prompt-only` 只輸出提示詞；`--from-json outputs/提案_AI回應_2026-12.json` 用存下的回應重算毛利。
+不呼叫 API 的用法：`--prompt-only` 只輸出提示詞；`--from-json data/AI回應/提案_AI回應_2026-12.json` 用存下的回應重算毛利。
 
 ---
 

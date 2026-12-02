@@ -2,7 +2,7 @@
 
 用法：
     python src/proposal_gen.py --month 2026-12
-    python src/proposal_gen.py --month 2026-12 --from-json outputs/提案_AI回應_2026-12.json   # 不呼叫 API，用存下來的回應重算
+    python src/proposal_gen.py --month 2026-12 --from-json data/AI回應/提案_AI回應_2026-12.json   # 不呼叫 API，用存下來的回應重算
 
 分工（計畫書第六節「程式判斷、AI 寫字」）：
 - 程式：讀訂單、成本、優惠規劃表，算出上月熱銷／滯銷、冷門課程、常見購物籃、下月既有檔期（R02）
@@ -12,7 +12,7 @@
 
 產出：
 - data/提案_2026-12_AI草稿.csv        與 data/提案_2026-12.csv 同格式（前 14 欄相同），可直接給 coupon_gen.py
-- outputs/提案_AI回應_2026-12.json    Gemini 的原始回應，可用 --from-json 重算
+- data/AI回應/提案_AI回應_2026-12.json    Gemini 的原始回應，可用 --from-json 重算
 
 所有提案的審核狀態都是「草稿」（R05）。行銷挑選修改後改成「待審」，主管核准改成「審核通過」，
 之後執行 python src/coupon_gen.py --proposals data/提案_2026-12_AI草稿.csv 才會產碼（R08）。
@@ -535,7 +535,8 @@ def main():
     month_start = pd.Timestamp(f"{args.month}-01")
     out = Path(args.out) if args.out else ROOT / "data" / f"提案_{args.month}_AI草稿.csv"
     out = out if out.is_absolute() else ROOT / out
-    raw_path = OUT / f"提案_AI回應_{args.month}.json"
+    raw_path = ROOT / "data" / "AI回應" / f"提案_AI回應_{args.month}.json"  # 放 data/，組員也能重算
+    raw_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"整理 {args.month} 提案資料（訂單、成本、優惠規劃表）…")
     ctx = build_context(month_start, rules)
