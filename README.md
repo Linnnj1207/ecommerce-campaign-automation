@@ -46,6 +46,23 @@ python src/creative_gen.py compose --month 2026-12   # 程式裁圖並疊上主�
 - 碼與標題由程式疊字，不讓 AI 畫字（避免錯字）；還沒放圖時會用提案主色當底預覽版型
 - 腳本由行銷修改後，把檔案裡的「狀態：待確認」改成「狀態：已確認」才做影片（R24）
 
+短影音初稿（只做「已確認」的腳本）：
+
+```powershell
+python src/creative_gen.py video --month 2026-12 --id D261203
+```
+
+依腳本分鏡秒數，用同一位模特的原圖做慢速推近／拉遠＋交叉淡入，疊上字幕（碼用輔色標出）；
+最後一幕用疊好字的成品直圖，優惠、碼、日期都在畫面上（R22）。輸出 `成品/D2612xx_短影音.mp4`（1080×1920、無聲）。
+
+加上旁白與背景音樂（旁白用 Windows 內建中文語音「Hanhan」念腳本的旁白欄；音樂請用可商用的檔案）：
+
+```powershell
+python src/creative_gen.py audio --month 2026-12 --id D261203 --music "C:\路徑\音樂.mp3"
+```
+
+自動挑音樂最飽滿的一段、頭尾淡入淡出；旁白出現時自動壓低音樂；峰值限制在 -1 dB。輸出 `成品/D2612xx_短影音_有聲.mp4`。
+
 **金鑰**：到 Google AI Studio 申請 API key，在專案根目錄建立 `.env`，寫一行 `GEMINI_API_KEY=你的金鑰`（`.env` 已排除，不會上傳 GitHub）。
 不呼叫 API 的用法：`--prompt-only` 只輸出提示詞；`--from-json outputs/提案_AI回應_2026-12.json` 用存下的回應重算毛利。
 
