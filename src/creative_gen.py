@@ -387,9 +387,245 @@ def run_compose(args, approved, folder):
         print(f"\n還缺的 AI 圖（放進 {src.relative_to(ROOT)}）：" + "、".join(missing))
 
 
+# ============================================================
+# 3. 短影音初稿（R22、R24、R25）：用同一位模特的圖做動態影片，字幕與碼由程式疊上
+# ============================================================
+
+VIDEO_W, VIDEO_H, FPS, FADE = 1080, 1920, 30, 0.4
+
+
+def read_script(path: Path) -> tuple[str, list[dict]]:
+    text = path.read_text(encoding="utf-8")
+    status = (re.search(r"^狀態：(.+)$", text, re.M) or [None, ""])[1].strip()
+    scenes = []
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 4 and (sec := _seconds(cells[0])) and cells[0] != "秒數":
+            scenes.append({"start": sec[0], "end": sec[1], "畫面": cells[1], "旁白": cells[2], "字幕": cells[3]})
+    return status, scenes
+
+
+def to_portrait(img: Image.Image) -> Image.Image:
+    """轉成 9:16。比例差太多的圖（方圖、3:4）不硬裁：模糊放大當背景，原圖完整放在上方。"""
+    img = img.convert("RGB")
+    if abs(img.width / img.height - VIDEO_W / VIDEO_H) < 0.05:
+        return cover(img, (VIDEO_W, VIDEO_H))
+    from PIL import ImageFilter
+    bg = cover(img, (VIDEO_W, VIDEO_H)).filter(ImageFilter.GaussianBlur(40))
+    bg = Image.blend(bg, Image.new("RGB", bg.size, (0, 0, 0)), 0.35)
+    fg = img.resize((VIDEO_W, round(img.height * VIDEO_W / img.width)), Image.LANCZOS)
+    if fg.height > VIDEO_H * 0.8:  # 3:4 這類偏高的圖，縮到畫面 80% 高
+        fg = img.resize((round(img.width * VIDEO_H * 0.8 / img.height), round(VIDEO_H * 0.8)), Image.LANCZOS)
+    bg.paste(fg, ((VIDEO_W - fg.width) // 2, 180))
+    return bg
+
+
+def subtitle_layer(text: str, r: dict) -> Image.Image:
+    """字幕條：在限動安全區上方，白字＋深色底；碼用輔色標出來（R22）。"""
+    layer = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
+    if not text:
+        return layer
+    d = ImageDraw.Draw(layer)
+    f = font(True, 60)
+    lines = []
+    for part in re.split(r"\s+", text):
+        lines += wrap(d, part, f, VIDEO_W - 160)
+    lh = 80
+    box_h = lh * len(lines) + 60
+    top = VIDEO_H - 380 - box_h
+    d.rounded_rectangle([60, top, VIDEO_W - 60, top + box_h], radius=36, fill=(0, 0, 0, 150))
+    _, accent = colors(r["排版色系參考"])
+    for i, line in enumerate(lines):
+        y = top + 30 + i * lh + lh // 2
+        if r["優惠碼"] and r["優惠碼"] in line:  # 碼用輔色，一眼看到
+            before, _, after = line.partition(r["優惠碼"])
+            x = (VIDEO_W - d.textlength(line, font=f)) / 2
+            for seg, col in ((before, "white"), (r["優惠碼"], accent), (after, "white")):
+                d.text((x, y), seg, font=f, fill=col, anchor="lm", stroke_width=2, stroke_fill="black")
+                x += d.textlength(seg, font=f)
+        else:
+            d.text((VIDEO_W // 2, y), line, font=f, fill="white", anchor="mm", stroke_width=2, stroke_fill="black")
+    return layer
+
+
+def kenburns(base: Image.Image, t: float, zoom_in: bool) -> Image.Image:
+    """t：0→1。慢速推近或拉遠 8%，並稍微平移。"""
+    z = 1 + 0.08 * (t if zoom_in else 1 - t)
+    w, h = VIDEO_W / z, VIDEO_H / z
+    cx = VIDEO_W / 2 + (VIDEO_W - w) / 2 * (0.3 * (t - 0.5))
+    cy = VIDEO_H / 2 - (VIDEO_H - h) / 2 * 0.3
+    box = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+    return base.resize((VIDEO_W, VIDEO_H), Image.BILINEAR, box=box)
+
+
+def run_video(args, approved, folder):
+    import imageio_ffmpeg
+    src, dst = folder / "原圖", folder / "成品"
+    dst.mkdir(parents=True, exist_ok=True)
+    targets = approved if not args.id else approved[approved["提案編號"] == args.id]
+    if targets.empty:
+        raise SystemExit(f"找不到審核通過的提案 {args.id}")
+    for r in targets.to_dict("records"):
+        pid, script = r["提案編號"], folder / f"腳本_{r['提案編號']}.md"
+        if not script.exists():
+            print(f"  {pid}：沒有短影音腳本（未投短影音平台），略過")
+            continue
+        status, scenes = read_script(script)
+        if status != "已確認":
+            print(f"  {pid}：腳本狀態「{status}」，行銷確認前不做影片（R24）")
+            continue
+        total = scenes[-1]["end"]
+        if not 15 <= total <= 30:
+            print(f"  {pid}：腳本長度 {total:g} 秒，不在 15–30 秒，請修改腳本（R24）")
+            continue
+        # 同一位模特的圖輪流用（R23）；最後一幕用疊好字的成品直圖，優惠與碼最清楚（R22）
+        pool = [p for k in ("直圖", "方圖", "模特") if (p := find_image(src, pid, k))]
+        final = dst / f"{pid}_直圖.png"
+        if not pool or not final.exists():
+            print(f"  {pid}：缺少原圖或成品直圖，請先執行 compose")
+            continue
+        bases = []
+        for i, s in enumerate(scenes):
+            last = i == len(scenes) - 1
+            img = Image.open(final) if last else to_portrait(Image.open(pool[i % len(pool)]))
+            sub = None if last else subtitle_layer(s["字幕"], r)  # 成品直圖已含優惠、碼、日期
+            bases.append((cover(img.convert("RGB"), (VIDEO_W, VIDEO_H)), sub, s))
+
+        out = dst / f"{pid}_短影音.mp4"
+        writer = imageio_ffmpeg.write_frames(str(out), (VIDEO_W, VIDEO_H), fps=FPS, codec="libx264",
+                                             pix_fmt_out="yuv420p", quality=8, macro_block_size=8)
+        writer.send(None)
+
+        def frame_of(i, sec):
+            base, sub, s = bases[i]
+            t = (sec - s["start"]) / max(s["end"] - s["start"], 0.1)
+            f = kenburns(base, min(max(t, 0), 1), zoom_in=i % 2 == 0)
+            if sub is not None:
+                f = Image.alpha_composite(f.convert("RGBA"), sub).convert("RGB")
+            return f
+
+        for n in range(round(total * FPS)):
+            sec = n / FPS
+            i = next(k for k, s in enumerate(scenes) if sec < s["end"] or k == len(scenes) - 1)
+            f = frame_of(i, sec)
+            if i > 0 and sec - scenes[i]["start"] < FADE:  # 與上一幕交叉淡入
+                f = Image.blend(frame_of(i - 1, sec), f, (sec - scenes[i]["start"]) / FADE)
+            writer.send(f.tobytes())
+        writer.close()
+        print(f"  {out.relative_to(ROOT)}  ✓ {total:g} 秒、9:16、{len(scenes)} 個分鏡（無聲，旁白見腳本）")
+
+
+# ============================================================
+# 4. 旁白（Windows 內建中文語音）＋背景音樂，合成有聲版短影音
+# ============================================================
+
+def _ffmpeg() -> str:
+    import imageio_ffmpeg
+    return imageio_ffmpeg.get_ffmpeg_exe()
+
+
+def tts_text(s: str) -> str:
+    """讓語音念得順：$2,000 → 2000元，去掉 emoji 與多餘符號。"""
+    s = re.sub(r"\$\s*([\d,]+)", lambda m: m[1].replace(",", "") + "元", s)
+    return re.sub(r"[｜|#*]", " ", s).strip()
+
+
+def speak(text: str, wav: Path, voice: str = "Microsoft Hanhan Desktop", rate: int = 1) -> float:
+    """用 Windows 內建語音（System.Speech）把一句話存成 wav，回傳秒數。"""
+    import subprocess
+    import wave
+    txt = wav.with_suffix(".txt")
+    txt.write_text(tts_text(text), encoding="utf-8")
+    ps = (f"Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+          f"$s.SelectVoice('{voice}'); $s.Rate = {rate}; $s.SetOutputToWaveFile('{wav}'); "
+          f"$s.Speak((Get-Content -Raw -Encoding UTF8 '{txt}')); $s.Dispose()")
+    subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], check=True, capture_output=True)
+    txt.unlink()
+    with wave.open(str(wav)) as w:
+        return w.getnframes() / w.getframerate()
+
+
+def best_music_start(path: Path, length: float) -> float:
+    """找整首歌裡音量最飽滿的一段（略過開頭 3 秒，避開錄影的點擊聲與前奏）。"""
+    import subprocess
+    import numpy as np
+    raw = subprocess.run([_ffmpeg(), "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", "8000",
+                          "-f", "s16le", "-"], capture_output=True, check=True).stdout
+    a = np.frombuffer(raw, dtype=np.int16).astype(float)
+    rms = np.sqrt(np.convolve(a ** 2, np.ones(8000) / 8000, mode="valid")[::8000])  # 每秒音量
+    n = int(length)
+    if len(rms) <= n + 3:
+        return 0.0
+    win = np.convolve(rms, np.ones(n), mode="valid")
+    return float(3 + int(np.argmax(win[3:len(rms) - n - 1])))
+
+
+def run_audio(args, approved, folder):
+    import subprocess
+    if not args.music:
+        raise SystemExit("請用 --music 指定背景音樂（mp3、wav，或含聲音的 mp4）")
+    music = Path(args.music)
+    if not music.exists():
+        raise SystemExit(f"找不到音樂檔：{music}")
+    targets = approved if not args.id else approved[approved["提案編號"] == args.id]
+    for r in targets.to_dict("records"):
+        pid = r["提案編號"]
+        script, silent = folder / f"腳本_{pid}.md", folder / "成品" / f"{pid}_短影音.mp4"
+        if not script.exists() or not silent.exists():
+            print(f"  {pid}：缺少腳本或無聲版影片，請先執行 video")
+            continue
+        status, scenes = read_script(script)
+        if status != "已確認":
+            print(f"  {pid}：腳本未確認，不做（R24）")
+            continue
+        total = scenes[-1]["end"]
+        tmp = folder / "_audio_tmp"
+        tmp.mkdir(exist_ok=True)
+
+        # 旁白：每幕開頭 0.2 秒開始念；超過該幕長度就加速（最多 1.5 倍）
+        inputs, filters, labels = [], [], []
+        for i, s in enumerate(scenes):
+            if not s["旁白"]:
+                continue
+            wav = tmp / f"vo{i}.wav"
+            dur = speak(s["旁白"], wav)
+            room = s["end"] - s["start"] - 0.3
+            tempo = min(max(dur / room, 1.0), 1.5)
+            inputs += ["-i", str(wav)]
+            k = len(inputs) // 2 + 1  # 0 = 影片、1 = 音樂
+            ms = int((s["start"] + 0.2) * 1000)
+            filters.append(f"[{k}:a]atempo={tempo:.3f},adelay={ms}|{ms},apad[v{i}]")
+            labels.append(f"[v{i}]")
+            print(f"  分鏡 {i + 1}：旁白 {dur:.1f} 秒" + (f"，加速 {tempo:.2f} 倍" if tempo > 1 else ""))
+
+        start = best_music_start(music, total) if args.music_start is None else args.music_start
+        filters.append(f"[1:a]atrim={start}:{start + total},asetpts=PTS-STARTPTS,"
+                       f"afade=t=in:d=0.5,afade=t=out:st={total - 1.2}:d=1.2,volume=0.55[bgm]")
+        filters.append(f"{''.join(labels)}amix=inputs={len(labels)}:normalize=0,volume=1.6,asplit=2[vo1][vo2]")
+        # 旁白出現時自動壓低音樂（ducking）
+        filters.append("[bgm][vo1]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[duck]")
+        # 最後限幅在 -1 dB，避免旁白＋音樂疊加時破音
+        filters.append(f"[duck][vo2]amix=inputs=2:normalize=0,atrim=0:{total},alimiter=limit=0.89:level=false[aout]")
+
+        out = folder / "成品" / f"{pid}_短影音_有聲.mp4"
+        cmd = [_ffmpeg(), "-y", "-v", "error", "-i", str(silent), "-i", str(music), *inputs,
+               "-filter_complex", ";".join(filters), "-map", "0:v", "-map", "[aout]",
+               "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", str(total), str(out)]
+        subprocess.run(cmd, check=True)
+        for f in tmp.iterdir():
+            f.unlink()
+        tmp.rmdir()
+        print(f"  {out.relative_to(ROOT)}  ✓ 背景音樂取 {start:g}–{start + total:g} 秒，旁白 {len(labels)} 句")
+
+
 def main():
     ap = argparse.ArgumentParser(description="文案與素材產生器")
-    ap.add_argument("step", choices=["copy", "compose"], help="copy：文案／腳本／提示詞；compose：疊字合成方圖直圖")
+    ap.add_argument("step", choices=["copy", "compose", "video", "audio"],
+                    help="copy：文案／腳本／提示詞；compose：疊字合成方圖直圖；video：依已確認腳本做短影音初稿；"
+                         "audio：加上旁白與背景音樂")
+    ap.add_argument("--id", help="video／audio：只做某一檔，例如 D261203")
+    ap.add_argument("--music", help="audio：背景音樂檔（mp3、wav，或含聲音的 mp4）")
+    ap.add_argument("--music-start", type=float, help="audio：音樂從第幾秒開始（預設自動找最飽滿的一段）")
     ap.add_argument("--month", default="2026-12")
     ap.add_argument("--proposals", help="提案 CSV（預設 data/提案_<月份>_AI草稿.csv）")
     ap.add_argument("--from-json", help="copy：不呼叫 API，改讀存下的 Gemini 回應")
@@ -404,7 +640,7 @@ def main():
     if approved.empty:
         raise SystemExit("沒有審核通過的提案，不做素材（R08）")
     folder = OUT / f"素材_{args.month}"
-    (run_copy if args.step == "copy" else run_compose)(args, approved, folder)
+    {"copy": run_copy, "compose": run_compose, "video": run_video, "audio": run_audio}[args.step](args, approved, folder)
 
 
 if __name__ == "__main__":
