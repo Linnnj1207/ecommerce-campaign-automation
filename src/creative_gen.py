@@ -612,6 +612,9 @@ def best_music_start(path: Path, length: float) -> float:
 
 def run_audio(args, approved, folder):
     import subprocess
+    import sys
+    if sys.platform != "win32":
+        raise SystemExit("旁白要用 Windows 內建中文語音（Hanhan），這台電腦不是 Windows，略過；無聲版短影音照常可用。")
     if not args.music:
         raise SystemExit("請用 --music 指定背景音樂（mp3、wav，或含聲音的 mp4）")
     music = Path(args.music)

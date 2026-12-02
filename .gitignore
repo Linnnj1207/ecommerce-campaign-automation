@@ -6,6 +6,8 @@ __pycache__/
 outputs/*
 !outputs/.gitkeep
 !outputs/素材_*/
+# 加旁白時的暫存檔（中途失敗會留下來）
+outputs/素材_*/_audio_tmp/
 ~$*.xlsx
 .DS_Store
 .env
