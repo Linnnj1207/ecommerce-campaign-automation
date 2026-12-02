@@ -1,0 +1,78 @@
+{
+  "name": "lumi 週報推播（每週一 9:00）",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [1],
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "a1f0c6b2-1111-4c1a-9a01-000000000001",
+      "name": "每週一 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {},
+      "id": "a1f0c6b2-1111-4c1a-9a01-000000000002",
+      "name": "手動測試",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:8765/weekly",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "today", "value": "2026-11-27" }
+          ]
+        },
+        "options": { "timeout": 180000 }
+      },
+      "id": "a1f0c6b2-1111-4c1a-9a01-000000000003",
+      "name": "產生週報（本機 Python）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 100]
+    },
+    {
+      "parameters": {
+        "fromEmail": "請改成你的 Gmail",
+        "toEmail": "請改成主管信箱",
+        "subject": "=lumi 投廣週報 {{ $json.week }}",
+        "emailFormat": "text",
+        "text": "={{ $json.summary }}\n\n完整報表：{{ $json.excel }}",
+        "options": {}
+      },
+      "id": "a1f0c6b2-1111-4c1a-9a01-000000000004",
+      "name": "寄給主管",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [520, 100]
+    }
+  ],
+  "connections": {
+    "每週一 9:00": {
+      "main": [[{ "node": "產生週報（本機 Python）", "type": "main", "index": 0 }]]
+    },
+    "手動測試": {
+      "main": [[{ "node": "產生週報（本機 Python）", "type": "main", "index": 0 }]]
+    },
+    "產生週報（本機 Python）": {
+      "main": [[{ "node": "寄給主管", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "timezone": "Asia/Taipei" },
+  "pinData": {}
+}

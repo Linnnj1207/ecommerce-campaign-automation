@@ -77,6 +77,17 @@ python src/creative_gen.py audio --month 2026-12 --id D261203 --music "C:\路徑
 **金鑰**：到 Google AI Studio 申請 API key，在專案根目錄建立 `.env`，寫一行 `GEMINI_API_KEY=你的金鑰`（`.env` 已排除，不會上傳 GitHub）。
 不呼叫 API 的用法：`--prompt-only` 只輸出提示詞；`--from-json data/AI回應/提案_AI回應_2026-12.json` 用存下的回應重算毛利。
 
+### n8n 自動排程：每週一寄週報摘要（環節 6）
+
+n8n 跑在 Docker 裡，沒有 Python，所以由本機的橋接程式代跑（只開放固定程式、只聽本機）：
+
+1. 開一個終端機執行 `python src/n8n_bridge.py`，保持開著
+2. n8n 匯入 `n8n/週報推播.json`
+3. 點「寄給主管」節點：新增 SMTP 憑證（Gmail：`smtp.gmail.com`、埠 465、SSL，密碼用 Google 帳戶的「應用程式密碼」），填寄件與收件信箱
+4. 按「Execute workflow」用手動觸發測試；沒問題再把工作流切成 Active，之後每週一 9:00 自動寄出
+
+週報日期目前固定 `today=2026-11-27`（題目資料只到 11 月）；接上真實資料後，把 HTTP 節點的 today 改成 `{{ $now.toFormat('yyyy-MM-dd') }}`。
+
 ---
 
 ## 第一次使用（Windows + VS Code）
