@@ -4,7 +4,7 @@
 # ============================================================
 
 # 試算表網址或 ID（網址 https://docs.google.com/spreadsheets/d/<這一段>/edit）
-spreadsheet_id = ""
+spreadsheet_id = "1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc"
 # 分頁名稱
 worksheet = "活動主檔"
 
