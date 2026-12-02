@@ -254,12 +254,35 @@ def parse_json_any(text: str) -> list[dict]:
 # 2. 疊字合成方圖、直圖
 # ============================================================
 
+# 中文字型：Windows 微軟正黑體 → Mac 蘋方／黑體 → Linux Noto Sans CJK。
+# 都找不到就停止，絕不用不支援中文的預設字型（中文會變方框，還會覆蓋做好的成品）。
+CJK_FONTS = {
+    True: [FONT_DIR / "msjhbd.ttc", FONT_DIR / "msjh.ttc",
+           Path("/System/Library/Fonts/PingFang.ttc"), Path("/System/Library/Fonts/STHeiti Medium.ttc"),
+           Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc"),
+           Path("/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc")],
+    False: [FONT_DIR / "msjh.ttc",
+            Path("/System/Library/Fonts/PingFang.ttc"), Path("/System/Library/Fonts/STHeiti Light.ttc"),
+            Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"),
+            Path("/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc")],
+}
+
+
 def font(bold: bool, size: int) -> ImageFont.FreeTypeFont:
-    for name in (["msjhbd.ttc", "msjh.ttc"] if bold else ["msjh.ttc"]):
-        p = FONT_DIR / name
+    for p in CJK_FONTS[bold]:
         if p.exists():
             return ImageFont.truetype(str(p), size)
-    return ImageFont.load_default(size)
+    raise SystemExit("找不到中文字型（微軟正黑體、蘋方或 Noto Sans CJK），為避免中文變方框，"
+                     "已停止，成品圖與影片都沒有被覆蓋。")
+
+
+def check_fonts():
+    """疊字前先確認字型，找不到就在寫任何檔案之前停止。"""
+    font(True, 24), font(False, 24)
+    p = next(p for p in CJK_FONTS[True] if p.exists())
+    if p.parent != FONT_DIR:
+        print(f"  提醒：這台電腦用 {p.name} 疊字，和原本的微軟正黑體不同；成品會略有差異，"
+              "沒有要改素材的話，請不要 commit 成品資料夾的變更。")
 
 
 def colors(spec: str) -> tuple[tuple, tuple]:
@@ -370,6 +393,7 @@ def compose_one(r: dict, kind: str, src: Path) -> tuple[Image.Image, bool]:
 
 
 def run_compose(args, approved, folder):
+    check_fonts()
     src, dst = folder / "原圖", folder / "成品"
     src.mkdir(parents=True, exist_ok=True)
     dst.mkdir(parents=True, exist_ok=True)
@@ -460,6 +484,7 @@ def kenburns(base: Image.Image, t: float, zoom_in: bool) -> Image.Image:
 
 def run_video(args, approved, folder):
     import imageio_ffmpeg
+    check_fonts()
     src, dst = folder / "原圖", folder / "成品"
     dst.mkdir(parents=True, exist_ok=True)
     targets = approved if not args.id else approved[approved["提案編號"] == args.id]
