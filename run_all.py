@@ -32,9 +32,9 @@ STEPS = [
     ("加碼追蹤（R32、R33）",
      ["src/scale_monitor.py", "--today", "2026-11-27"], True),
     ("12 月方圖、直圖疊字（R20–R22）",
-     ["src/creative_gen.py", "compose", "--month", MONTH, "--proposals", PROPOSALS], True),
+     ["src/creative_gen.py", "compose", "--month", MONTH, "--proposals", PROPOSALS], False),
     ("短影音：投短影音平台、腳本已確認的提案（D261202、D261203；R22–R24）",
-     ["src/creative_gen.py", "video", "--month", MONTH, "--proposals", PROPOSALS], True),
+     ["src/creative_gen.py", "video", "--month", MONTH, "--proposals", PROPOSALS], False),
     ("短影音加旁白與音樂（需要 Windows 內建中文語音）",
      ["src/creative_gen.py", "audio", "--month", MONTH, "--proposals", PROPOSALS,
       "--music", MUSIC, "--music-start", "0"], False),
@@ -58,4 +58,4 @@ print(f"""
   投廣週報        outputs/投廣週報_2026-11-16_2026-11-22.xlsx、主管摘要 .md
   12 月素材       outputs/素材_{MONTH}/文案_{MONTH}.xlsx、成品/（方圖、直圖、短影音）""")
 for w in warnings:
-    print(f"⚠ 略過：{w}（無聲版短影音仍可用）")
+    print(f"⚠ 略過：{w}（成品沒有被覆蓋，GitHub 上的版本仍可使用）")

@@ -71,7 +71,6 @@ def main():
             skipped.append({"提案": p["提案編號"], "活動": p["活動名稱"],
                             "原因": f"碼「{code}」格式不符或仍重複，請修改代碼關鍵字（R12、R14）"})
             continue
-        used_now.add(code)
 
         # ---- 依活動規則帶出設定（R13）----
         limits = cr["limits"][p["優惠類型"]]
@@ -89,7 +88,14 @@ def main():
         stacked = worst_case(rule, autos, p["開始日"], p["結束日"], stack=True, **kw)
         alone = worst_case(rule, autos, p["開始日"], p["結束日"], stack=False, **kw)
 
-        if not autos:
+        if alone["毛利率"] is None or stacked["毛利率"] is None:
+            skipped.append({"提案": p["提案編號"], "活動": p["活動名稱"],
+                            "原因": "試算範圍內沒有符合優惠門檻的購物籃，請確認活動門檻與試算件數"})
+            continue
+
+        if unparsed:
+            decision, why = "不可", "有重疊的自動折扣無法解析，確認規則前不可併用"
+        elif not autos:
             decision, why = "可", "活動期間沒有自動折扣，不會疊加"
         elif stacked["毛利率"] >= mr["green"]:
             decision, why = "可", f"併用最慘仍有 {stacked['毛利率']:.0%} ≥ {mr['green']:.0%}"
@@ -101,6 +107,7 @@ def main():
         if unparsed:
             note.append("以下自動折扣無法解析，未納入試算：" + "、".join(unparsed))
 
+        used_now.add(code)
         codes.append({
             "優惠碼": code, "提案": p["提案編號"], "活動": p["活動名稱"], "類型": p["優惠類型"],
             "優惠內容": p["優惠內容"],
@@ -125,8 +132,9 @@ def main():
         skipped_df.to_excel(w, sheet_name="未產碼提案", index=False)
 
     # R09：核准的提案登記回優惠規劃表（另存新檔，不覆蓋原檔）
-    approved = props[props["審核狀態"] == "審核通過"]
     code_of = {c["提案"]: c for c in codes}
+    ready = ~props["優惠類型"].isin(cr["code_types"]) | props["提案編號"].isin(code_of)
+    approved = props[(props["審核狀態"] == "審核通過") & ready]
     new_rows = pd.DataFrame({
         "編號": approved["提案編號"], "優惠名稱": approved["活動名稱"], "優惠類型": approved["優惠類型"],
         "開始日": approved["開始日"], "結束日": approved["結束日"], "檔期狀態": "未開始",

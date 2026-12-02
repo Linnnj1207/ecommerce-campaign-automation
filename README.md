@@ -18,7 +18,8 @@
 
 - 不呼叫任何 AI API：提案用 `data/AI回應/` 存下的 Gemini 回應重算毛利，圖片與影片片段用已生成的檔案，展示時不怕額度用完或模型滿載
 - 不覆蓋主管核准結果（`data/提案_2026-12_AI草稿.csv`）；重算結果另存 `outputs/提案_2026-12_毛利重算.csv`
-- 旁白需要 Windows 內建中文語音；Mac 上這一步會略過，無聲版短影音照常產出
+- 旁白需要 Windows 內建中文語音「Hanhan」（設定 → 時間與語言 → 語音，確認已安裝「中文（台灣）」）；
+  其他電腦這一步會略過，無聲版短影音照常產出
 - 人工步驟不在 run_all 裡：主管核准、碼貼後台、生圖與影片片段、行銷確認腳本
 - **會覆蓋的**：`outputs/` 下的報表、`素材_*/成品/` 的方圖直圖與短影音（由原圖重新疊字產生）。
   **不會動的**：`data/`（提案與核准結果）、`素材_*/原圖/`、文案 Excel、腳本、生圖提示詞
@@ -76,12 +77,23 @@ python src/creative_gen.py audio --month 2026-12 --id D261203 --music "C:\路徑
 **金鑰**：到 Google AI Studio 申請 API key，在專案根目錄建立 `.env`，寫一行 `GEMINI_API_KEY=你的金鑰`（`.env` 已排除，不會上傳 GitHub）。
 不呼叫 API 的用法：`--prompt-only` 只輸出提示詞；`--from-json data/AI回應/提案_AI回應_2026-12.json` 用存下的回應重算毛利。
 
+### n8n 自動排程：每週一寄週報摘要（環節 6）
+
+n8n 跑在 Docker 裡，沒有 Python，所以由本機的橋接程式代跑（只開放固定程式、只聽本機）：
+
+1. 開一個終端機執行 `python src/n8n_bridge.py`，保持開著
+2. n8n 匯入 `n8n/週報推播.json`
+3. 點「寄給主管」節點：新增 SMTP 憑證（Gmail：`smtp.gmail.com`、埠 465、SSL，密碼用 Google 帳戶的「應用程式密碼」），填寄件與收件信箱
+4. 按「Execute workflow」用手動觸發測試；沒問題再把工作流切成 Active，之後每週一 9:00 自動寄出
+
+週報日期目前固定 `today=2026-11-27`（題目資料只到 11 月）；接上真實資料後，把 HTTP 節點的 today 改成 `{{ $now.toFormat('yyyy-MM-dd') }}`。
+
 ---
 
 ## 第一次使用（Windows + VS Code）
 
 1. 安裝 **Python 3.11 以上**（https://www.python.org/downloads/ ，安裝時勾選「Add python.exe to PATH」）。
-2. 用 VS Code 開啟 `lumi-automation` 資料夾（檔案 → 開啟資料夾）。
+2. 用 VS Code 開啟 `ecommerce-campaign-automation` 資料夾（檔案 → 開啟資料夾）。
 3. 開啟終端機（檢視 → 終端機），依序輸入：
 
 ```powershell
@@ -101,14 +113,14 @@ python run_all.py
 1. VS Code 左側「原始碼控制」圖示 → **Publish to GitHub**。
 2. 選 Public 或 Private 皆可：`data/` 內的訂單、成本、廣告資料都是**虛構的課程案例**，不含真實公司或會員資料。
    若日後換成真實資料，請改用 **Private repository**。`.env`（Gemini 金鑰）已排除，不會上傳。
-3. `outputs/` 已在 `.gitignore` 排除，不會上傳；需要時重新執行即可產生。
+3. `outputs/` 大多可重跑產生，已在 `.gitignore` 排除；但 `outputs/素材_*/`（手動生成的圖、行銷改過的文案與腳本、成品）無法重現，**會上傳**。
 
 ---
 
 ## 資料夾結構
 
 ```
-lumi-automation/
+ecommerce-campaign-automation/
 ├─ config/
 │  ├─ rules.toml          規則：毛利燈號、碼格式、使用次數、加碼/暫停條件（可自行調整）
 │  └─ platforms.toml      五個廣告平台的欄位對照、日期格式、含稅設定
@@ -126,7 +138,7 @@ lumi-automation/
 │  ├─ coupon_gen.py       優惠碼產生
 │  ├─ weekly_report.py    投廣週報
 │  └─ scale_monitor.py    加碼追蹤
-└─ outputs/               產出結果（不上傳 GitHub）
+└─ outputs/               產出結果（只有 素材_*/ 會上傳 GitHub，其餘重跑即可）
 ```
 
 ## 每支程式遵守的逐字稿規則
