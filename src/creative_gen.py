@@ -484,22 +484,45 @@ def run_video(args, approved, folder):
         if not pool or not final.exists():
             print(f"  {pid}：缺少原圖或成品直圖，請先執行 compose")
             continue
-        bases = []
+        offsets = {int(k): float(v) for k, v in
+                   (x.split("=") for x in (args.clip_start or "").split(",") if "=" in x)}
+        bases, used_clips = [], []
         for i, s in enumerate(scenes):
             last = i == len(scenes) - 1
-            img = Image.open(final) if last else to_portrait(Image.open(pool[i % len(pool)]))
             sub = None if last else subtitle_layer(s["字幕"], r)  # 成品直圖已含優惠、碼、日期
-            bases.append((cover(img.convert("RGB"), (VIDEO_W, VIDEO_H)), sub, s))
+            clip = None if last else next((c for ext in ("mp4", "mov", "webm")
+                                           if (c := src / f"{pid}_分鏡{i + 1}.{ext}").exists()), None)
+            if clip:  # 有 AI 影片片段（Flow／Veo 生成）就用片段，人物真的會動
+                frames, meta = [], None
+                reader = imageio_ffmpeg.read_frames(str(clip))
+                meta = next(reader)
+                for raw in reader:
+                    frames.append(cover(Image.frombytes("RGB", meta["size"], raw), (VIDEO_W, VIDEO_H)))
+                length = s["end"] - s["start"]
+                dur = len(frames) / meta["fps"]
+                off = offsets.get(i + 1, max(0.0, (dur - length) / 2))  # 預設取片段中段
+                bases.append(("clip", (frames, meta["fps"], off), sub, s))
+                used_clips.append(f"分鏡{i + 1} 用 {clip.name} 的 {off:g}–{off + length:g} 秒")
+            else:
+                img = Image.open(final) if last else to_portrait(Image.open(pool[i % len(pool)]))
+                bases.append(("image", cover(img.convert("RGB"), (VIDEO_W, VIDEO_H)), sub, s))
 
         out = dst / f"{pid}_短影音.mp4"
+        # CRF 20：社群短影音常用品質，15 秒約 10 MB（原本 quality=8 會到 60 MB 以上）
         writer = imageio_ffmpeg.write_frames(str(out), (VIDEO_W, VIDEO_H), fps=FPS, codec="libx264",
-                                             pix_fmt_out="yuv420p", quality=8, macro_block_size=8)
+                                             pix_fmt_out="yuv420p", quality=None, macro_block_size=8,
+                                             output_params=["-crf", "20", "-preset", "medium",
+                                                            "-movflags", "+faststart"])
         writer.send(None)
 
         def frame_of(i, sec):
-            base, sub, s = bases[i]
-            t = (sec - s["start"]) / max(s["end"] - s["start"], 0.1)
-            f = kenburns(base, min(max(t, 0), 1), zoom_in=i % 2 == 0)
+            kind, data, sub, s = bases[i]
+            if kind == "clip":
+                frames, fps, off = data
+                f = frames[min(max(int((off + sec - s["start"]) * fps), 0), len(frames) - 1)]
+            else:
+                t = (sec - s["start"]) / max(s["end"] - s["start"], 0.1)
+                f = kenburns(data, min(max(t, 0), 1), zoom_in=i % 2 == 0)
             if sub is not None:
                 f = Image.alpha_composite(f.convert("RGBA"), sub).convert("RGB")
             return f
@@ -513,6 +536,8 @@ def run_video(args, approved, folder):
             writer.send(f.tobytes())
         writer.close()
         print(f"  {out.relative_to(ROOT)}  ✓ {total:g} 秒、9:16、{len(scenes)} 個分鏡（無聲，旁白見腳本）")
+        for u in used_clips:
+            print(f"    {u}（可用 --clip-start 1=秒數 調整）")
 
 
 # ============================================================
@@ -624,6 +649,7 @@ def main():
                     help="copy：文案／腳本／提示詞；compose：疊字合成方圖直圖；video：依已確認腳本做短影音初稿；"
                          "audio：加上旁白與背景音樂")
     ap.add_argument("--id", help="video／audio：只做某一檔，例如 D261203")
+    ap.add_argument("--clip-start", help="video：影片片段從第幾秒開始取，例如 1=4.5,2=1（預設取中段）")
     ap.add_argument("--music", help="audio：背景音樂檔（mp3、wav，或含聲音的 mp4）")
     ap.add_argument("--music-start", type=float, help="audio：音樂從第幾秒開始（預設自動找最飽滿的一段）")
     ap.add_argument("--month", default="2026-12")
