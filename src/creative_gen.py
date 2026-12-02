@@ -647,6 +647,9 @@ def run_audio(args, approved, folder):
             filters.append(f"[{k}:a]atempo={tempo:.3f},adelay={ms}|{ms},apad[v{i}]")
             labels.append(f"[v{i}]")
             print(f"  分鏡 {i + 1}：旁白 {dur:.1f} 秒" + (f"，加速 {tempo:.2f} 倍" if tempo > 1 else ""))
+            if dur / tempo > room + 0.1:
+                print(f"  ⚠ 分鏡 {i + 1} 旁白加速後仍超出 {dur / tempo - room:.1f} 秒，"
+                      f"結尾會被切掉或蓋到下一句：請縮短腳本裡這句旁白")
 
         start = best_music_start(music, total) if args.music_start is None else args.music_start
         filters.append(f"[1:a]atrim={start}:{start + total},asetpts=PTS-STARTPTS,"
