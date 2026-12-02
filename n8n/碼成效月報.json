@@ -1,0 +1,78 @@
+{
+  "name": "lumi 優惠碼成效月報（每月 1 日 9:00）",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "monthsInterval": 1,
+              "triggerAtDayOfMonth": 1,
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "b2e1d7c3-2222-4d2b-8b02-000000000001",
+      "name": "每月 1 日 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {},
+      "id": "b2e1d7c3-2222-4d2b-8b02-000000000002",
+      "name": "手動測試",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "url": "http://host.docker.internal:8765/coupon",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "month", "value": "={{ $now.minus({ months: 1 }).toFormat('yyyy-MM') }}" }
+          ]
+        },
+        "options": { "timeout": 180000 }
+      },
+      "id": "b2e1d7c3-2222-4d2b-8b02-000000000003",
+      "name": "算上個月碼成效（本機 Python）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [260, 100]
+    },
+    {
+      "parameters": {
+        "fromEmail": "請改成你的 Gmail",
+        "toEmail": "請改成行銷或主管信箱",
+        "subject": "={{ $json.issues > 0 ? '⚠ ' : '' }}lumi 優惠碼成效 {{ $json.month }}（異常 {{ $json.issues }} 筆）",
+        "emailFormat": "text",
+        "text": "={{ $json.zero_use.length ? '請先處理：' + $json.zero_use.join('、') + ' 整個月零使用，確認碼是否已貼進官網後台\\n\\n' : '' }}{{ $json.summary }}\n\n完整報表：{{ $json.excel }}",
+        "options": {}
+      },
+      "id": "b2e1d7c3-2222-4d2b-8b02-000000000004",
+      "name": "寄出月報與異常",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [520, 100]
+    }
+  ],
+  "connections": {
+    "每月 1 日 9:00": {
+      "main": [[{ "node": "算上個月碼成效（本機 Python）", "type": "main", "index": 0 }]]
+    },
+    "手動測試": {
+      "main": [[{ "node": "算上個月碼成效（本機 Python）", "type": "main", "index": 0 }]]
+    },
+    "算上個月碼成效（本機 Python）": {
+      "main": [[{ "node": "寄出月報與異常", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "timezone": "Asia/Taipei" },
+  "pinData": {}
+}
