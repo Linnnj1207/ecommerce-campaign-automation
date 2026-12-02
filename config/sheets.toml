@@ -1,0 +1,19 @@
+# ============================================================
+# ⓪ 活動主檔（Google Sheets）設定 —— 這裡不放任何金鑰
+# 留空 spreadsheet_id 時，所有程式都用離線 CSV（data/提案_<月份>_AI草稿.csv）
+# ============================================================
+
+# 試算表網址或 ID（網址 https://docs.google.com/spreadsheets/d/<這一段>/edit）
+spreadsheet_id = ""
+# 分頁名稱
+worksheet = "活動主檔"
+
+# 登入方式：service_account（預設）或 oauth
+auth = "service_account"
+# 服務帳戶金鑰 JSON 放這裡（secrets/ 已排除，不會上傳 GitHub）
+# 也可以用環境變數 GOOGLE_APPLICATION_CREDENTIALS 指定別的路徑
+service_account_file = "secrets/google_service_account.json"
+
+# 改用 OAuth 時才需要（桌面應用程式用戶端；第一次會開瀏覽器授權）
+oauth_client_file = "secrets/google_oauth_client.json"
+oauth_token_file = "secrets/google_oauth_token.json"

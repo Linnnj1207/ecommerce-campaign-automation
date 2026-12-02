@@ -11,3 +11,5 @@ outputs/素材_*/_audio_tmp/
 ~$*.xlsx
 .DS_Store
 .env
+# Google 金鑰（服務帳戶、OAuth）只放本機
+secrets/

@@ -30,6 +30,7 @@ import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 
 from common import OUT, ROOT, load_config
+from master import add_source_arg, open_master
 from proposal_gen import GeminiChat
 
 PLATFORM_ITEMS = {
@@ -44,8 +45,8 @@ SHORT_ITEMS = ("標題", "標語")
 FONT_DIR = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
 
 
-def load_approved(path: Path, month: str) -> tuple[pd.DataFrame, list[str]]:
-    props = pd.read_csv(path, encoding="utf-8-sig", dtype=str).fillna("")
+def load_approved(props: pd.DataFrame, month: str) -> tuple[pd.DataFrame, list[str]]:
+    props = props.fillna("")
     skipped = [f"{r['提案編號']} {r['活動名稱']}：審核狀態「{r['審核狀態']}」，未核准不做素材（R08）"
                for r in props.to_dict("records") if r["審核狀態"] != "審核通過"]
     approved = props[props["審核狀態"] == "審核通過"].copy()
@@ -56,7 +57,8 @@ def load_approved(path: Path, month: str) -> tuple[pd.DataFrame, list[str]]:
         df = pd.read_excel(xlsx, sheet_name="優惠碼設定", dtype=str)
         codes = dict(zip(df["提案"], df["優惠碼"]))
     prefix = load_config("rules.toml")["coupon"]["prefix"]
-    approved["優惠碼"] = [codes.get(r["提案編號"]) or (prefix + r["代碼關鍵字"] if r["代碼關鍵字"] else "")
+    approved["優惠碼"] = [codes.get(r["提案編號"]) or r.get("優惠碼", "")
+                         or (prefix + r["代碼關鍵字"] if r["代碼關鍵字"] else "")
                          for r in approved.to_dict("records")]
     return approved, skipped
 
@@ -684,20 +686,44 @@ def main():
     ap.add_argument("--music", help="audio：背景音樂檔（mp3、wav，或含聲音的 mp4）")
     ap.add_argument("--music-start", type=float, help="audio：音樂從第幾秒開始（預設自動找最飽滿的一段）")
     ap.add_argument("--month", default="2026-12")
-    ap.add_argument("--proposals", help="提案 CSV（預設 data/提案_<月份>_AI草稿.csv）")
+    ap.add_argument("--proposals", help="改讀這個提案 CSV（不回寫活動主檔）")
+    add_source_arg(ap)
     ap.add_argument("--from-json", help="copy：不呼叫 API，改讀存下的 Gemini 回應")
     ap.add_argument("--force", action="store_true", help="copy：覆蓋已存在的腳本檔")
     args = ap.parse_args()
 
-    path = Path(args.proposals) if args.proposals else ROOT / "data" / f"提案_{args.month}_AI草稿.csv"
-    path = path if path.is_absolute() else ROOT / path
-    approved, skipped = load_approved(path, args.month)
+    master = open_master(args.month, args.source, args.proposals)
+    print(f"讀取提案：{master.label}")
+    approved, skipped = load_approved(master.load(), args.month)
     for s in skipped:
         print(f"略過 {s}")
     if approved.empty:
         raise SystemExit("沒有審核通過的提案，不做素材（R08）")
     folder = OUT / f"素材_{args.month}"
     {"copy": run_copy, "compose": run_compose, "video": run_video, "audio": run_audio}[args.step](args, approved, folder)
+    master.update({pid: {"素材狀態": material_status(folder, pid),
+                         "素材資料夾": folder.relative_to(ROOT).as_posix()}
+                   for pid in approved["提案編號"]})
+
+
+def material_status(folder: Path, pid: str) -> str:
+    """依實際檔案判斷素材進度，回寫活動主檔（⓪）。"""
+    done = folder / "成品"
+    script = folder / f"腳本_{pid}.md"
+    parts = []
+    if (folder / f"文案_{folder.name.split('_')[-1]}.xlsx").exists():
+        parts.append("文案")
+    imgs = [n for n in ("方圖", "直圖") if (done / f"{pid}_{n}.png").exists()]
+    if imgs:
+        parts.append("＋".join(imgs))
+    if (done / f"{pid}_短影音_有聲.mp4").exists():
+        parts.append("短影音（有聲）")
+    elif (done / f"{pid}_短影音.mp4").exists():
+        parts.append("短影音（無聲）")
+    elif script.exists():
+        confirmed = "狀態：已確認" in script.read_text(encoding="utf-8")
+        parts.append("腳本已確認" if confirmed else "腳本待確認")
+    return "已產出：" + "、".join(parts) if parts else "尚未產出"
 
 
 if __name__ == "__main__":

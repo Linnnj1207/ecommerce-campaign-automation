@@ -7,14 +7,27 @@
 
 | 驗收項目 | 指令 | 產出 |
 | --- | --- | --- |
-| 12 月活動提案 | `python src/proposal_gen.py --month 2026-12` | `data/提案_2026-12_AI草稿.csv`（5 案：核准 3、退回 2） |
-| 12 月活動優惠碼 | `python src/coupon_gen.py --proposals data/提案_2026-12_AI草稿.csv` | `outputs/優惠碼_2026-12.txt`、`優惠碼設定_2026-12.xlsx`、`2026年優惠規劃_更新.xlsx` |
+| 12 月活動提案 | `python src/proposal_gen.py --month 2026-12` | 活動主檔（離線：`data/提案_2026-12_AI草稿.csv`，5 案：核准 3、退回 2） |
+| 12 月活動優惠碼 | `python src/coupon_gen.py --month 2026-12` | `outputs/優惠碼_2026-12.txt`、`優惠碼設定_2026-12.xlsx`、`2026年優惠規劃_更新.xlsx` |
 | 10 月優惠碼使用成效 | `python src/coupon_report.py --month 2026-10` | `outputs/優惠碼成效_2026-10.xlsx` |
 | 12 月文案素材＋短影音 | `python src/creative_gen.py copy／compose／video／audio` | `outputs/素材_2026-12/`（文案、方圖、直圖、短影音：D261202 雙享組、D261203 跨年） |
 | 11/16–11/22 投廣週報 | `python src/weekly_report.py --today 2026-11-27` | `outputs/投廣週報_2026-11-16_2026-11-22.xlsx`、主管摘要 `.md` |
 | （延伸）加碼後追蹤 | `python src/scale_monitor.py --today 2026-11-27` | `outputs/加碼追蹤_2026-11-27.xlsx` |
 
 **一次跑完：`python run_all.py`**（約 40 秒）
+
+### ⓪ 活動主檔（Google Sheets）
+
+每檔活動一列，提案 → 審核（草稿／待審／審核通過／退回）→ 優惠碼 → 素材 → 成效都記在同一列。
+提案、產碼、素材、碼成效程式都直接讀寫這份試算表；主管在 LINE 按核准後，n8n 也回寫同一列。
+設定步驟、欄位說明、n8n 約定見 **[docs/活動主檔.md](docs/活動主檔.md)**。
+
+```powershell
+python src/master.py check                   # 檢查連線（服務帳戶金鑰放 secrets/，不上傳 GitHub）
+python src/master.py status --month 2026-12  # 每檔活動走到哪一步
+```
+
+還沒設定試算表、沒有網路，或 `LUMI_OFFLINE=1` 時，自動改用 `data/提案_2026-12_AI草稿.csv`，run_all 一樣跑得完。
 
 - 不呼叫任何 AI API：提案用 `data/AI回應/` 存下的 Gemini 回應重算毛利，圖片與影片片段用已生成的檔案，展示時不怕額度用完或模型滿載
 - 不覆蓋主管核准結果（`data/提案_2026-12_AI草稿.csv`）；重算結果另存 `outputs/提案_2026-12_毛利重算.csv`
@@ -33,15 +46,15 @@
 python src/proposal_gen.py --month 2026-12
 ```
 
-產出 `data/提案_2026-12_AI草稿.csv`（4–6 案，審核狀態皆為「草稿」），以及 Gemini 原始回應 `data/AI回應/提案_AI回應_2026-12.json`。
+產出 4–6 案寫進活動主檔（新提案審核狀態皆為「草稿」），以及 Gemini 原始回應 `data/AI回應/提案_AI回應_2026-12.json`。
 
 - **程式**先算上月熱銷／滯銷、冷門課程、常見購物籃、12 月既有檔期與已退回內容（R02），交給 Gemini 發想
 - **Gemini** 寫名稱、日期、對象、優惠、主副標、排版色系、模特參考、投放平台，並挑 3 種購買組合（R01、R03）
 - **程式**依成本表算每個組合的實付、成本、毛利、毛利率，再算「最慘疊加毛利」（期間內所有自動折扣＋最傷的一組碼＋LINE 購物金＋KOC 分潤）並打紅黃綠燈（R04、R06、R07）
 - 格式不對、碼重複、組合用不到優惠、紅燈、沿用被退回的內容（P2623）→ 自動把錯誤丟回 Gemini 修正（次數見 `rules.toml` 的 `[proposal]`）
 
-前 14 欄與 `data/提案_2026-12.csv` 相同，後面加上 R03 其餘欄位與毛利試算。主管核准後把審核狀態改成「審核通過」，就能直接產碼：
-`python src/coupon_gen.py --proposals data/提案_2026-12_AI草稿.csv`
+提案寫進 ⓪ 活動主檔（試算表；離線時寫 `data/提案_2026-12_AI草稿.csv`），已「待審／審核通過」的不會被覆蓋。
+主管核准（審核狀態「審核通過」）後就能直接產碼：`python src/coupon_gen.py --month 2026-12`
 
 ### 12 月文案與素材（R20–R25，只做審核通過的提案）
 
@@ -122,6 +135,7 @@ python run_all.py
 ```
 ecommerce-campaign-automation/
 ├─ config/
+│  ├─ sheets.toml         活動主檔試算表 ID 與登入方式（不含金鑰）
 │  ├─ rules.toml          規則：毛利燈號、碼格式、使用次數、加碼/暫停條件（可自行調整）
 │  └─ platforms.toml      五個廣告平台的欄位對照、日期格式、含稅設定
 ├─ data/
@@ -130,6 +144,7 @@ ecommerce-campaign-automation/
 │  ├─ 提案_2026-12.csv     12 月提案（示範：含核准、待審、退回）
 │  └─ 加碼紀錄.csv         行銷在平台加碼後記一筆（示範：假設 11/24 依週報加碼兩支）
 ├─ src/
+│  ├─ master.py           ⓪ 活動主檔讀寫（Google Sheets／離線 CSV）
 │  ├─ common.py           讀檔、拆商品明細、依生效日取成本、解析優惠內容
 │  ├─ margin.py           最慘疊加毛利試算
 │  ├─ proposal_gen.py     活動提案（Gemini 發想＋程式算毛利）

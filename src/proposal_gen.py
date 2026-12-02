@@ -11,11 +11,13 @@
         不合規則（格式、重複碼、紅燈、沿用被退回的內容…）就把錯誤丟回 Gemini 修正
 
 產出：
-- data/提案_2026-12_AI草稿.csv        與 data/提案_2026-12.csv 同格式（前 14 欄相同），可直接給 coupon_gen.py
+- ⓪ 活動主檔（Google Sheets；沒設定或連不上時寫 data/提案_2026-12_AI草稿.csv）
+  已是「待審／審核通過」的提案不覆蓋；「草稿／退回」內容有變就版本 +1（見 src/master.py）
 - data/AI回應/提案_AI回應_2026-12.json    Gemini 的原始回應，可用 --from-json 重算
+- 加 --out 檔案.csv 時只輸出到那個 CSV、不碰主檔（run_all 的毛利重算用這個）
 
-所有提案的審核狀態都是「草稿」（R05）。行銷挑選修改後改成「待審」，主管核准改成「審核通過」，
-之後執行 python src/coupon_gen.py --proposals data/提案_2026-12_AI草稿.csv 才會產碼（R08）。
+新提案的審核狀態都是「草稿」（R05）。行銷挑選修改後改成「待審」，主管在 LINE 核准後改成「審核通過」，
+之後執行 python src/coupon_gen.py --month 2026-12 才會產碼（R08）。
 """
 from __future__ import annotations
 
@@ -31,6 +33,7 @@ import pandas as pd
 from common import (OUT, ROOT, ITEM_RE, cost_table_on, load_config, load_orders, load_products,
                     load_promotions, order_lines, parse_discount)
 from margin import auto_discounts
+from master import add_source_arg, open_master
 
 # 與 data/提案_2026-12.csv 相同的前 14 欄，coupon_gen.py 依這些欄位名稱讀取
 BASE_COLS = ["提案編號", "活動名稱", "優惠類型", "開始日", "結束日", "對象", "優惠內容", "門檻",
@@ -525,7 +528,8 @@ def to_rows(results: list[dict], month_start: pd.Timestamp, mr: dict) -> pd.Data
 def main():
     ap = argparse.ArgumentParser(description="用 Gemini 產生下月活動提案，並由程式試算毛利")
     ap.add_argument("--month", default="2026-12", help="提案月份 YYYY-MM")
-    ap.add_argument("--out", help="輸出 CSV（預設 data/提案_<月份>_AI草稿.csv）")
+    ap.add_argument("--out", help="只輸出到這個 CSV、不寫活動主檔（例：重算驗證用）")
+    add_source_arg(ap)
     ap.add_argument("--from-json", help="不呼叫 API，改讀之前存下的 Gemini 回應")
     ap.add_argument("--prompt-only", action="store_true", help="只輸出要給 Gemini 的提示詞，不呼叫 API")
     args = ap.parse_args()
@@ -533,8 +537,10 @@ def main():
     rules = load_config("rules.toml")
     platforms = [v["name"] for v in load_config("platforms.toml").values()]
     month_start = pd.Timestamp(f"{args.month}-01")
-    out = Path(args.out) if args.out else ROOT / "data" / f"提案_{args.month}_AI草稿.csv"
-    out = out if out.is_absolute() else ROOT / out
+    master = None if args.out else open_master(args.month, args.source)
+    if args.out:
+        out = Path(args.out)
+        out = out if out.is_absolute() else ROOT / out
     raw_path = ROOT / "data" / "AI回應" / f"提案_AI回應_{args.month}.json"  # 放 data/，組員也能重算
     raw_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -575,7 +581,12 @@ def main():
     if not results:
         raise SystemExit("沒有可用的提案：\n" + "\n".join(errors))
     df = to_rows(results, month_start, rules["margin"])
-    df.to_csv(out, index=False, encoding="utf-8-sig")
+    if master is None:
+        df.to_csv(out, index=False, encoding="utf-8-sig")
+        merge_notes = []
+    else:
+        # 寫進活動主檔：已待審／核准的不覆蓋，草稿／退回的更新版本（見 master.merge_proposals）
+        merge_notes = master.upsert_proposals(df)
 
     print(f"\n=== {args.month} 活動提案（{len(df)} 案，皆為草稿）===")
     for r in df.to_dict("records"):
@@ -590,12 +601,14 @@ def main():
         print("\n⚠ 重試後仍未解決的問題（相關提案已排除或需人工修改）：")
         for e in errors:
             print(f"  - {e}")
-    print(f"\n已輸出：{out}")
+    for n in merge_notes:
+        print(f"  主檔：{n}")
+    print(f"\n已輸出：{out if master is None else '活動主檔 ' + master.label}")
     if not args.from_json:
         print(f"        {raw_path}（Gemini 原始回應，可用 --from-json 重算）")
-    shown = out.relative_to(ROOT).as_posix() if out.is_relative_to(ROOT) else str(out)
-    print("下一步：行銷挑選修改 → 審核狀態改「待審」→ 主管核准改「審核通過」→ "
-          f'python src/coupon_gen.py --proposals "{shown}"')
+    if master is not None:
+        print("下一步：行銷在活動主檔挑選修改 → 審核狀態改「待審」→ 主管在 LINE 核准（自動改「審核通過」）→ "
+              f"python src/coupon_gen.py --month {args.month}")
 
 
 if __name__ == "__main__":

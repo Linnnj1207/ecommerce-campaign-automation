@@ -14,6 +14,7 @@ import re
 
 import pandas as pd
 
+from master import add_source_arg, open_master
 from common import OUT, fmt_money, load_config, load_orders, load_products, load_promotions, order_costs
 
 
@@ -105,6 +106,7 @@ def build(month: str) -> tuple[pd.DataFrame, pd.DataFrame]:
 def main():
     ap = argparse.ArgumentParser(description="優惠碼使用成效")
     ap.add_argument("--month", default="2026-10", help="報表月份，例如 2026-10")
+    add_source_arg(ap)
     args = ap.parse_args()
 
     report, issues = build(args.month)
@@ -130,6 +132,24 @@ def main():
     for r in issues.itertuples():
         print(f"  - [{r.類型}] {r.優惠碼}：{r.說明[:80]}")
     print(f"\n已輸出：{path}")
+    write_back(report, args.month, args.source)
+
+
+def write_back(report: pd.DataFrame, month: str, source: str):
+    """⓪ 把每個碼的成效寫回活動主檔中使用這個碼的活動（主檔裡沒有的碼略過，例如年初的舊碼）。"""
+    master = open_master(month, source)
+    if master.mode != "sheets" or report.empty:
+        return
+    rows = master._all().fillna("")
+    if "優惠碼" not in rows.columns:
+        return
+    pid_of = {c: pid for pid, c in zip(rows["提案編號"], rows["優惠碼"]) if c}
+    changes = {pid_of[r["優惠碼"]]: {"碼使用次數": int(r["使用次數"]), "碼業績": round(r["業績（完成實付）"]),
+                                    "碼淨毛利": round(r["淨毛利"]), "成效月份": month}
+               for r in report.to_dict("records") if r["優惠碼"] in pid_of}
+    if not changes:
+        print(f"活動主檔裡沒有 {month} 用到的碼，成效不回寫")
+    master.update(changes)
 
 
 if __name__ == "__main__":

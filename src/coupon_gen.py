@@ -1,7 +1,8 @@
 """優惠碼產生器（R08、R10–R17）。
 
 用法：
-    python src/coupon_gen.py --proposals data/提案_2026-12.csv
+    python src/coupon_gen.py --month 2026-12                        讀活動主檔（試算表或離線 CSV），結果回寫主檔
+    python src/coupon_gen.py --proposals data/提案_2026-12.csv      指定 CSV（不回寫）
 
 規則：
 - 只處理「審核通過」的提案（R08）；草稿、待審、退回一律不產碼
@@ -20,34 +21,43 @@ from __future__ import annotations
 
 import argparse
 import re
-from pathlib import Path
 
 import pandas as pd
 
-from common import OUT, ROOT, load_config, load_orders, load_products, load_promotions, parse_discount
+from common import OUT, load_config, load_orders, load_products, load_promotions, parse_discount
 from margin import auto_discounts, worst_case
+from master import add_source_arg, open_master
 
 
 def main():
     ap = argparse.ArgumentParser(description="優惠碼產生器")
-    ap.add_argument("--proposals", default="data/提案_2026-12.csv")
+    ap.add_argument("--month", default="2026-12", help="活動月份 YYYY-MM")
+    ap.add_argument("--proposals", help="改讀這個提案 CSV（舊用法，不回寫活動主檔）")
+    add_source_arg(ap)
     args = ap.parse_args()
 
     rules = load_config("rules.toml")
     cr, mr = rules["coupon"], rules["margin"]
     pattern = re.compile(cr["pattern"])
 
-    path = Path(args.proposals)
-    path = path if path.is_absolute() else ROOT / path
-    props = pd.read_csv(path, encoding="utf-8-sig", dtype=str).fillna("")
+    master = open_master(args.month, args.source, args.proposals)
+    print(f"讀取提案：{master.label}")
+    props = master.load()
+    if props.empty:
+        raise SystemExit(f"{master.label} 沒有 {args.month} 的提案")
     for c in ["開始日", "結束日"]:
         props[c] = pd.to_datetime(props[c])
-    month = props["開始日"].min().strftime("%Y-%m")
+    month = props["開始日"].min().strftime("%Y-%m") if args.proposals else args.month
 
     promos = load_promotions()
     products = load_products()
     orders = load_orders()
     history = set(promos["代碼／前綴"]) | set(orders["優惠代碼"])
+    if master.mode == "sheets":  # 主檔裡其他月份已發出的碼也算歷史碼（R14）
+        others = master._all()
+        if "優惠碼" in others.columns:
+            mine = set(props["提案編號"])
+            history |= set(others.loc[~others["提案編號"].isin(mine), "優惠碼"].fillna(""))
     history.discard("")
 
     codes, skipped, used_now = [], [], set()
@@ -147,6 +157,21 @@ def main():
         "主標": approved["主標"], "副標": approved["副標"], "審核狀態": "審核通過", "備註": "系統登記",
     })
     pd.concat([promos, new_rows], ignore_index=True).to_excel(OUT / "2026年優惠規劃_更新.xlsx", index=False)
+
+    # ⓪ 回寫活動主檔：每檔核准的活動標上碼與狀態
+    changes = {}
+    for p in props[props["審核狀態"] == "審核通過"].to_dict("records"):
+        pid = p["提案編號"]
+        if pid in code_of:
+            c = code_of[pid]
+            changes[pid] = {"優惠碼": c["優惠碼"], "優惠碼狀態": "已產碼，待貼後台",
+                            "可否與自動折扣併用": c["可否與自動折扣併用"]}
+        elif p["優惠類型"] not in cr["code_types"]:
+            changes[pid] = {"優惠碼": "", "優惠碼狀態": "不需碼（自動套用）", "可否與自動折扣併用": "—"}
+        else:
+            why = next((s["原因"] for s in skipped if s["提案"] == pid), "")
+            changes[pid] = {"優惠碼狀態": f"產碼失敗：{why}"}
+    master.update(changes)
 
     print(f"\n=== {month} 優惠碼 ===")
     print("貼進官網後台：", txt.read_text(encoding="utf-8") or "（無）")

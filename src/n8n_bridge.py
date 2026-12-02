@@ -10,6 +10,8 @@ n8n 用 HTTP Request 節點呼叫，這裡再去執行對應的程式，把結�
 n8n 裡的網址（Docker Desktop）：
     http://host.docker.internal:8765/weekly?today=2026-11-27
     http://host.docker.internal:8765/health
+    http://host.docker.internal:8765/coupon?month=2026-12     主管核准後產碼（結果回寫活動主檔）
+    http://host.docker.internal:8765/status?month=2026-12     每檔活動目前進度
 """
 import argparse
 import json
@@ -25,6 +27,7 @@ from urllib.parse import parse_qs, urlparse
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "outputs"
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
 DEFAULT_TODAY = "2026-11-27"  # 題目設定的出報告日；資料只到 11 月，用真實今天會沒有資料
 
 
@@ -54,9 +57,21 @@ def weekly(q):
     }
 
 
+def month_job(script, *args):
+    def handler(q):
+        month = q.get("month", ["2026-12"])[0]
+        if not MONTH_RE.match(month):
+            return 400, {"ok": False, "error": "month 格式要是 YYYY-MM"}
+        code, log = run(script, *args, "--month", month)
+        return (200 if code == 0 else 500), {"ok": code == 0, "month": month, "log": log}
+    return handler
+
+
 ROUTES = {
     "/health": lambda q: (200, {"ok": True}),
     "/weekly": weekly,
+    "/coupon": month_job("coupon_gen.py"),
+    "/status": month_job("master.py", "status"),
 }
 
 
