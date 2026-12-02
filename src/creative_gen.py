@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -566,7 +567,7 @@ def run_video(args, approved, folder):
 
 
 # ============================================================
-# 4. 旁白（Windows 內建中文語音）＋背景音樂，合成有聲版短影音
+# 4. 旁白（Windows「Hanhan」或 Mac「美佳」內建中文語音）＋背景音樂，合成有聲版短影音
 # ============================================================
 
 def _ffmpeg() -> str:
@@ -580,16 +581,51 @@ def tts_text(s: str) -> str:
     return re.sub(r"[｜|#*]", " ", s).strip()
 
 
-def speak(text: str, wav: Path, voice: str = "Microsoft Hanhan Desktop", rate: int = 1) -> float:
-    """用 Windows 內建語音（System.Speech）把一句話存成 wav，回傳秒數。"""
+MAC_VOICES = ["Meijia", "Tingting", "Sinji"]  # Mac 內建中文語音：台灣美佳優先，其次中國婷婷、香港善怡
+
+
+def mac_voice() -> str | None:
+    """找 Mac 上已安裝的中文語音（`say -v ?` 列出的名稱），都沒有就回傳 None。"""
+    import subprocess
+    try:
+        listing = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    names = [line.split("  ")[0].strip() for line in listing.splitlines()]
+    for v in MAC_VOICES:
+        for n in names:
+            if n == v or n.startswith(v + " "):  # 新版 macOS 會寫成「Meijia (Enhanced)」之類
+                return n
+    zh = [line.split("  ")[0].strip() for line in listing.splitlines() if re.search(r"\bzh[_-]", line)]
+    return zh[0] if zh else None
+
+
+def tts_backend() -> tuple[str, str] | None:
+    """回傳（系統, 語音名稱）；這台電腦念不了中文旁白就回傳 None。"""
+    if sys.platform == "win32":
+        return "win", "Microsoft Hanhan Desktop"
+    if sys.platform == "darwin":
+        v = mac_voice()
+        return ("mac", v) if v else None
+    return None
+
+
+def speak(text: str, wav: Path, backend: tuple[str, str], rate: int = 1) -> float:
+    """把一句話念成 wav，回傳秒數。Windows 用 System.Speech，Mac 用內建的 say 指令。"""
     import subprocess
     import wave
+    system, voice = backend
     txt = wav.with_suffix(".txt")
     txt.write_text(tts_text(text), encoding="utf-8")
-    ps = (f"Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-          f"$s.SelectVoice('{voice}'); $s.Rate = {rate}; $s.SetOutputToWaveFile('{wav}'); "
-          f"$s.Speak((Get-Content -Raw -Encoding UTF8 '{txt}')); $s.Dispose()")
-    subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], check=True, capture_output=True)
+    if system == "win":
+        ps = (f"Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+              f"$s.SelectVoice('{voice}'); $s.Rate = {rate}; $s.SetOutputToWaveFile('{wav}'); "
+              f"$s.Speak((Get-Content -Raw -Encoding UTF8 '{txt}')); $s.Dispose()")
+        subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], check=True, capture_output=True)
+    else:
+        # say 的語速是每分鐘字數；200 約等於 Windows Rate 1 的速度
+        subprocess.run(["say", "-v", voice, "-r", str(180 + 20 * rate), "-f", str(txt), "-o", str(wav),
+                        "--file-format=WAVE", "--data-format=LEI16@22050"], check=True, capture_output=True)
     txt.unlink()
     with wave.open(str(wav)) as w:
         return w.getnframes() / w.getframerate()
@@ -613,8 +649,13 @@ def best_music_start(path: Path, length: float) -> float:
 def run_audio(args, approved, folder):
     import subprocess
     import sys
-    if sys.platform != "win32":
-        raise SystemExit("旁白要用 Windows 內建中文語音（Hanhan），這台電腦不是 Windows，略過；無聲版短影音照常可用。")
+    backend = tts_backend()
+    if backend is None:
+        if sys.platform == "darwin":
+            raise SystemExit("這台 Mac 沒有中文語音，略過旁白；無聲版短影音照常可用。"
+                             "要加旁白：系統設定 → 輔助使用 → 朗讀內容 → 系統語音 → 管理語音，下載「美佳」。")
+        raise SystemExit("旁白要用 Windows「Hanhan」或 Mac「美佳」內建中文語音，這台電腦都沒有，略過；無聲版短影音照常可用。")
+    print(f"  旁白語音：{backend[1]}")
     if not args.music:
         raise SystemExit("請用 --music 指定背景音樂（mp3、wav，或含聲音的 mp4）")
     music = Path(args.music)
@@ -641,7 +682,7 @@ def run_audio(args, approved, folder):
             if not s["旁白"]:
                 continue
             wav = tmp / f"vo{i}.wav"
-            dur = speak(s["旁白"], wav)
+            dur = speak(s["旁白"], wav, backend)
             room = s["end"] - s["start"] - 0.3
             tempo = min(max(dur / room, 1.0), 1.5)
             inputs += ["-i", str(wav)]
