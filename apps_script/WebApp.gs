@@ -95,6 +95,7 @@ function webGetData(noCache, refresh) {
       id: id,
       name: r['活動名稱'] || '',
       period: webMD_(start) + '–' + webMD_(end),
+      endDate: end ? Utilities.formatDate(end, Session.getScriptTimeZone(), 'yyyy-MM-dd') : '',
       audience: r['對象'] || '',
       offer: r['優惠內容'] || '',
       platforms: platforms,
@@ -146,7 +147,8 @@ function webGetData(noCache, refresh) {
     campaigns: campaigns,
     week: week,
     dash: webDashSections_(ss),
-    decisions: webReadDecisions_(ss)
+    decisions: webReadDecisions_(ss),
+    coupons: webCoupons_(ss, campaigns)
   };
 }
 
@@ -275,6 +277,50 @@ function webDecide(week, platform, ad, suggestion, decision, note) {
     lock.releaseLock();
   }
   return webGetData(false, false);
+}
+
+/* ---------------- 優惠碼：整串可複製＋逐碼檢核（R10–R17） ---------------- */
+
+var WEB_CODE_RE = /^lumi[0-9A-Za-z\u4e00-\u9fff]+$/; // 與 config/rules.toml [coupon].pattern 相同（R12）
+
+/**
+ * 本月「審核通過」且需要碼的活動 → 可直接貼進官網後台的整串碼（半形逗號）＋每碼設定＋檢核。
+ * 只讀，不改任何分頁；官網後台沒有 API，碼由人貼進去（R17）。
+ */
+function webCoupons_(ss, campaigns) {
+  // 歷史碼（R14）：「優惠規劃（參考）」的「代碼／前綴」
+  var hist = [];
+  var plan = ss.getSheetByName('優惠規劃（參考）');
+  if (plan) {
+    var pv = plan.getDataRange().getDisplayValues(), ph = -1;
+    for (var i = 0; i < Math.min(pv.length, 10); i++) if (pv[i].indexOf('編號') >= 0) { ph = i; break; }
+    if (ph >= 0) {
+      var ci = pv[ph].indexOf('代碼／前綴'), ni = pv[ph].indexOf('優惠名稱'), ii = pv[ph].indexOf('編號');
+      for (var r = ph + 1; r < pv.length; r++) {
+        if (ci >= 0 && pv[r][ci]) hist.push({ code: String(pv[r][ci]).trim(), id: pv[r][ii], name: ni >= 0 ? pv[r][ni] : '' });
+      }
+    }
+  }
+  var rows = [], codes = [];
+  campaigns.forEach(function (c) {
+    if (!c.approved) return; // R08
+    if (!c.coupon.need && !c.coupon.code) return; // R10 不需碼
+    var code = c.coupon.code, checks = [];
+    if (!code) {
+      checks.push({ ok: false, t: '待產碼' });
+    } else {
+      checks.push(WEB_CODE_RE.test(code) ? { ok: true, t: '格式正確（lumi 開頭、無空格）' } : { ok: false, t: '格式不符：須 lumi 開頭、無空格，只能中文或半形英數（R12）' });
+      var dup = hist.filter(function (h) { return h.code === code && h.id !== c.id && h.name !== c.name; });
+      checks.push(dup.length ? { ok: false, t: '與以前用過的碼重複：' + dup[0].id + ' ' + dup[0].name + '（R14）' } : { ok: true, t: '沒有和以前用過的碼重複' });
+      if (codes.indexOf(code) >= 0) checks.push({ ok: false, t: '本月重複使用同一個碼（R11 一碼一活動）' });
+      var endTxt = c.endDate ? c.endDate + ' 23:59' : '';
+      if (endTxt) checks.push(String(c.coupon.expire).indexOf(endTxt) === 0 ? { ok: true, t: '到期＝活動結束日 23:59' } : { ok: false, t: '到期時間應為 ' + endTxt + '（R13）' });
+      codes.push(code);
+    }
+    rows.push({ id: c.id, name: c.name, period: c.period, code: code, expire: c.coupon.expire, perCode: c.coupon.perCode,
+                perMember: c.coupon.perMember, stack: c.coupon.stack, checks: checks });
+  });
+  return { paste: codes.join(','), rows: rows };
 }
 
 /* ---------------- 試算表 ---------------- */
