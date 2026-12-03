@@ -29,40 +29,49 @@ function webGetDashboard(refresh) {
   if (refresh && typeof refresh_ === 'function') refresh_();
   var sh = SpreadsheetApp.getActive().getSheetByName(WEB_DASH);
   if (!sh) throw new Error('找不到「' + WEB_DASH + '」分頁');
-  var nr = sh.getLastRow(), nc = sh.getLastColumn();
+  var nr = sh.getLastRow();
+  var full = sh.getRange(1, 1, nr, sh.getLastColumn()).getDisplayValues();
+  // 只取有內容的欄，避免讀到圖表佔用的大量空白欄
+  var nc = 1;
+  full.forEach(function (row) { for (var c = row.length - 1; c >= nc; c--) if (row[c] !== '') { nc = c + 1; break; } });
   var rg = sh.getRange(1, 1, nr, nc);
-  var cols = [];
-  for (var c = 1; c <= nc; c++) cols.push(sh.isColumnHiddenByUser(c) ? 0 : sh.getColumnWidth(c));
-  var hiddenRows = [];
-  for (var r = 1; r <= nr; r++) hiddenRows.push(sh.isRowHiddenByUser(r));
-  var merges = rg.getMergedRanges().map(function (m) {
-    return [m.getRow(), m.getColumn(), m.getNumRows(), m.getNumColumns()];
-  });
-  // 連結（例如核准稿、素材連結）
-  var links = rg.getRichTextValues().map(function (row) {
-    return row.map(function (rt) { return rt ? (rt.getLinkUrl() || '') : ''; });
-  });
-  var charts = sh.getCharts().map(function (ch) {
-    var ci = ch.getContainerInfo();
-    var title = '';
-    try { title = ch.getOptions().get('title') || ''; } catch (e) {}
-    return {
-      row: ci.getAnchorRow(), col: ci.getAnchorColumn(), title: title,
-      img: 'data:image/png;base64,' + Utilities.base64Encode(ch.getAs('image/png').getBytes())
-    };
-  });
-  return {
-    values: rg.getDisplayValues(),
-    bg: rg.getBackgrounds(),
-    color: rg.getFontColors(),
-    weight: rg.getFontWeights(),
-    size: rg.getFontSizes(),
-    align: rg.getHorizontalAlignments(),
-    wrap: rg.getWraps(),
-    links: links,
-    cols: cols, hiddenRows: hiddenRows, merges: merges, charts: charts,
+  var out = {
+    values: full.map(function (row) { return row.slice(0, nc); }),
+    cols: [], hiddenRows: [], merges: [], charts: [],
     loaded: Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm:ss')
   };
+  var safe = function (name, fn, fallback) {
+    try { out[name] = fn(); } catch (e) { out[name] = fallback; console.warn(name + '：' + e.message); }
+  };
+  var blank = function (v) { return out.values.map(function (row) { return row.map(function () { return v; }); }); };
+  safe('bg', function () { return rg.getBackgrounds(); }, blank('#ffffff'));
+  safe('color', function () { return rg.getFontColors(); }, blank('#000000'));
+  safe('weight', function () { return rg.getFontWeights(); }, blank('normal'));
+  safe('size', function () { return rg.getFontSizes(); }, blank(10));
+  safe('align', function () { return rg.getHorizontalAlignments(); }, blank('general-left'));
+  safe('wrap', function () { return rg.getWraps(); }, blank(false));
+  safe('links', function () { return blank(''); }, blank(''));
+  safe('merges', function () {
+    return rg.getMergedRanges().map(function (m) { return [m.getRow(), m.getColumn(), m.getNumRows(), m.getNumColumns()]; });
+  }, []);
+  safe('cols', function () {
+    var w = []; for (var c = 1; c <= nc; c++) w.push(sh.isColumnHiddenByUser(c) ? 0 : sh.getColumnWidth(c)); return w;
+  }, out.values[0].map(function () { return 120; }));
+  safe('hiddenRows', function () {
+    var h = []; for (var r = 1; r <= nr; r++) h.push(sh.isRowHiddenByUser(r)); return h;
+  }, out.values.map(function () { return false; }));
+  safe('charts', function () {
+    var list = [];
+    sh.getCharts().forEach(function (ch) {
+      try {
+        var ci = ch.getContainerInfo();
+        list.push({ row: ci.getAnchorRow(), col: ci.getAnchorColumn(),
+          img: 'data:image/png;base64,' + Utilities.base64Encode(ch.getAs('image/png').getBytes()) });
+      } catch (e) { console.warn('圖表：' + e.message); }
+    });
+    return list;
+  }, []);
+  return out;
 }
 
 /** 網頁呼叫：每檔活動的細節（點開活動時用） */
