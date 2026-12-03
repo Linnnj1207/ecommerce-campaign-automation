@@ -72,6 +72,14 @@
   .paste{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#faf8f6;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
   .paste code{font-size:16px;font-weight:700;letter-spacing:.5px;word-break:break-all;flex:1}
   .ta{width:100%;min-height:54px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;font-size:12.5px}
+  #toc{position:sticky;top:0;z-index:20;background:rgba(246,244,241,.94);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--line);display:flex;gap:4px;padding:8px 20px;overflow-x:auto;justify-content:center;flex-wrap:wrap}
+  #toc:empty{display:none}
+  #toc a{color:var(--mute);text-decoration:none;font-size:13.5px;padding:6px 12px;border-radius:99px;white-space:nowrap;transition:background .2s,color .2s}
+  #toc a:hover{background:#ece6e1;color:var(--ink)}
+  #toc a.on{background:var(--brand);color:#fff}
+  #app h2{scroll-margin-top:64px}
+  #totop{position:fixed;right:22px;bottom:22px;z-index:30;background:var(--brand);color:#fff;border:0;border-radius:99px;padding:10px 16px;font-weight:600;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15);opacity:0;pointer-events:none;transition:opacity .25s}
+  #totop.show{opacity:1;pointer-events:auto}
   #loading{padding:80px;text-align:center;color:var(--mute)}
   @media(max-width:860px){.camp-head{grid-template-columns:1fr}.chev{display:none}.steps{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.act{grid-template-columns:1fr}}
 </style>
@@ -86,6 +94,8 @@
     <button id="btn" onclick="load(true,true)">🔄 立即更新</button>
   </div>
 </header>
+<nav id="toc"></nav>
+<button id="totop" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="回到頂端">↑ 回到頂端</button>
 <main>
   <div class="quote">「打開就看到每一檔活動現在走到哪：提案、主管審核、優惠碼、素材、上線後的成效都串在一起，不用我到處問、到處貼。」— 訪談 11:14</div>
   <div id="app"><div id="loading">讀取活動主檔、提案與素材中…</div></div>
@@ -165,7 +175,31 @@ function render(d){
   secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)) return; h+=section(x); if(/投廣週報/.test(x.title)) h+='<div id="scale-wrap">'+scaleBlock(d)+'</div>'; if(/真的有賺/.test(x.title)) h+=rankBlock(d); });
   h+='<p class="muted" style="margin-top:28px;font-size:12.5px">資料來源：活動主檔（LINE 審核由 n8n 回寫）、「儀表板」分頁（'+esc((d.dash&&d.dash.updated)||'')+'）；提案明細、文案、腳本與素材讀自 <a href="'+d.repo+'">GitHub 專案</a> 的系統產出。本頁只讀不寫。</p>';
   document.getElementById('app').innerHTML=h;
+  buildToc();
 }
+/* 目錄：依頁面上的各區標題自動產生，點了平滑捲動；捲動時標亮目前所在區 */
+var TOC_NAMES=[[/主管重點/,'重點'],[/每檔活動/,'每檔活動'],[/本月優惠碼/,'優惠碼'],[/風險/,'風險燈號'],[/投廣週報/,'週報與建議'],[/加碼追蹤/,'加碼追蹤'],
+  [/優惠碼成效/,'10 月碼成效'],[/什麼真的有賺/,'素材排行'],[/哪種活動/,'活動排行'],[/圖表/,'圖表']];
+var TOC_OBS=null;
+function buildToc(){
+  var nav=document.getElementById('toc'), hs=[].slice.call(document.querySelectorAll('#app h2')), links=[];
+  hs.forEach(function(h,i){
+    var t=h.childNodes[0]?String(h.childNodes[0].textContent).trim():h.textContent, name=null;
+    TOC_NAMES.forEach(function(m){ if(!name&&m[0].test(t)) name=m[1]; });
+    if(!name) name=t.replace(/^[\u2460-\u2473]\s*/,'').replace(/^[^\u4e00-\u9fffA-Za-z0-9]+/,'').slice(0,6);
+    h.id='sec-'+i; links.push('<a href="#sec-'+i+'" data-i="'+i+'">'+esc(name)+'</a>');
+  });
+  nav.innerHTML=links.join('');
+  nav.querySelectorAll('a').forEach(function(a){ a.onclick=function(e){ e.preventDefault(); document.getElementById('sec-'+a.dataset.i).scrollIntoView({behavior:'smooth',block:'start'}); }; });
+  if(TOC_OBS) TOC_OBS.disconnect();
+  if('IntersectionObserver' in window){
+    TOC_OBS=new IntersectionObserver(function(ents){
+      ents.forEach(function(en){ if(en.isIntersecting){ nav.querySelectorAll('a').forEach(function(a){a.classList.toggle('on',a.dataset.i===en.target.id.slice(4))}); } });
+    },{rootMargin:'-15% 0px -70% 0px'});
+    hs.forEach(function(h){TOC_OBS.observe(h)});
+  }
+}
+window.addEventListener('scroll',function(){ var b=document.getElementById('totop'); if(b) b.classList.toggle('show',window.scrollY>600); });
 function kpi(l,v,diff,lowerBetter){
   var cls=''; if(diff&&lowerBetter!==null){var neg=String(diff).trim().charAt(0)==='-'; cls=(neg!==!!lowerBetter)?'down':'up';}
   return '<div class="kpi"><div class="l">'+esc(l)+'</div><div class="v">'+esc(v)+'</div>'+(diff?'<div class="d '+cls+'">vs 前一週 '+esc(diff)+'</div>':'')+'</div>';
