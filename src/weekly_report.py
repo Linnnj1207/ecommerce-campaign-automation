@@ -11,6 +11,7 @@
 產出：
 - outputs/投廣週報_2026-11-16_2026-11-22.xlsx   完整週報（主管摘要在第一頁）
 - outputs/投廣週報_主管摘要_2026-11-16.md       可直接貼到 LINE 的摘要（R37）
+- outputs/平台每日明細_2026-11-16_2026-11-22.csv  五平台統一格式後的每日明細，附換算說明（R36）
 """
 from __future__ import annotations
 
@@ -63,6 +64,29 @@ def main():
     W = ads[(ads["date"] >= w0) & (ads["date"] <= w1)]
     P = ads[(ads["date"] >= p0) & (ads["date"] <= p1)]
     N = ads[(ads["date"] >= this_monday) & (ads["date"] <= today)]
+
+    # ---------- 0. 平台每日明細（統一格式，R36）：給評審核對換算 ----------
+    plats = load_config("platforms.toml")
+    def _note(platform):
+        p = plats[platform.split(" ")[0]]
+        s = [f"日期原格式 {p['date_format']}"]
+        if "轉換" in p["columns"]["purchases"]:
+            s.append(f"「{p['columns']['purchases']}」視為購買")
+        if p["columns"]["spend"].isascii():
+            s.append("英文欄位已改為中文")
+        if p.get("tax_rate"):
+            s.append(f"花費含稅 ÷{1 + p['tax_rate']:g}")
+        return "；".join(s)
+    daily = W.sort_values(["date", "platform", "ad"]).copy()
+    daily["date"] = daily["date"].dt.strftime("%Y-%m-%d")
+    daily["spend"] = daily["spend"].round(2)
+    daily["類型"] = daily["is_friend"].map({True: "加好友", False: "導購"})
+    daily["換算說明"] = daily["platform"].map(_note)
+    daily = daily[["date", "platform", "類型", "campaign", "ad", "spend", "impressions", "clicks",
+                   "purchases", "revenue", "換算說明"]].rename(columns={
+        "date": "日期", "platform": "平台", "campaign": "活動", "ad": "素材", "spend": "花費（未稅）",
+        "impressions": "曝光", "clicks": "點擊", "purchases": "購買數", "revenue": "購買金額"})
+    daily.to_csv(OUT / f"平台每日明細_{w0:%Y-%m-%d}_{w1:%Y-%m-%d}.csv", index=False, encoding="utf-8-sig")
 
     # ---------- 1. 整體（R27）----------
     ow, op_, on = overall(W[~W.is_friend]), overall(P[~P.is_friend]), overall(N[~N.is_friend])
