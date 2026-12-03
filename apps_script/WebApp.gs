@@ -150,7 +150,9 @@ function webGetData(noCache, refresh) {
     dash: webDashSections_(ss),
     decisions: webReadDecisions_(ss),
     coupons: webCoupons_(ss, campaigns),
-    scale: webReadScale_(ss)
+    scale: webReadScale_(ss),
+    rankType: webReadTable_(ss, '活動類型排行'),
+    rankAct: webReadTable_(ss, '活動排行')
   };
 }
 
@@ -248,6 +250,14 @@ function webReadDecisions_(ss) {
  * 網頁按「採納」或「不採納」。決定記在「投放決策紀錄」分頁（只新增列，不改其他分頁）。
  * 採納加碼或暫停時檢查 R34：同一週已採納的加碼＋暫停不可超過 3 支。
  */
+/** 讀一個「標題列＋資料列」的分頁（n8n 把 Python 產出的 CSV 寫進來）；沒有分頁時回傳 null */
+function webReadTable_(ss, name) {
+  var sh = ss.getSheetByName(name);
+  if (!sh || sh.getLastRow() < 2) return null;
+  var v = sh.getDataRange().getDisplayValues();
+  return { head: v[0], rows: v.slice(1).filter(function (r) { return r.join('') !== ''; }) };
+}
+
 /** 「加碼追蹤」分頁（n8n 每天跑 scale_monitor.py 後寫入）：沒有分頁時回傳 null */
 function webReadScale_(ss) {
   var sh = ss.getSheetByName('加碼追蹤');

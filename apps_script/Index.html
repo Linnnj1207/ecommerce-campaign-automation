@@ -141,7 +141,7 @@ function render(d){
 
   h+=couponBlock(d.coupons);
   // ③ 之後的段落：照組員儀表板內容，用同一套樣式顯示
-  secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)) return; h+=section(x); if(/投廣週報/.test(x.title)) h+=scaleBlock(d); });
+  secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)) return; h+=section(x); if(/投廣週報/.test(x.title)) h+=scaleBlock(d); if(/真的有賺/.test(x.title)) h+=rankBlock(d); });
   h+='<p class="muted" style="margin-top:28px;font-size:12.5px">資料來源：活動主檔（LINE 審核由 n8n 回寫）、「儀表板」分頁（'+esc((d.dash&&d.dash.updated)||'')+'）；提案明細、文案、腳本與素材讀自 <a href="'+d.repo+'">GitHub 專案</a> 的系統產出。本頁只讀不寫。</p>';
   document.getElementById('app').innerHTML=h;
 }
@@ -199,6 +199,31 @@ function decide(idx,dec){
   google.script.run.withSuccessHandler(function(d){ var y=window.scrollY; render(d); window.scrollTo(0,y); })
     .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; })
     .webDecide(k.week,k.platform,k.ad,k.sug,dec,note,(document.getElementById('bf-'+idx)||{}).value||'',(document.getElementById('bt-'+idx)||{}).value||'');
+}
+function rankBlock(d){
+  var h='<h2>🏷 哪種活動真的有賺 <small>R38｜補上「活動類型」排行，給下個月提案參考｜只算已完成訂單</small></h2><div class="sec">';
+  var t=d.rankType;
+  if(!t){ return h+'<div class="muted">尚未產生。由 Python（activity_rank.py）計算，n8n 每月寫入「活動類型排行」「活動排行」分頁後顯示在這裡。</div></div>'; }
+  var hd=t.head, keep=['排名','優惠類型','活動數','完成訂單','業績（實付）','KOC 分潤','淨毛利','淨毛利率','平均客單'].filter(function(k){return hd.indexOf(k)>=0});
+  var pi=hd.indexOf('期間'); if(pi>=0&&t.rows[0]) h+='<div class="note" style="margin-top:0">期間：'+esc(t.rows[0][pi])+'</div>';
+  h+='<table><tr>'+keep.map(function(k){return '<th>'+esc(k)+'</th>'}).join('')+'</tr>';
+  t.rows.forEach(function(r){
+    var g=function(k){return r[hd.indexOf(k)]||''}, rk=g('排名'), base=/對照/.test(g('優惠類型'));
+    h+='<tr'+(base?' style="background:#faf8f6"':'')+'>'+keep.map(function(k){
+      var v=g(k);
+      if(k==='排名') return '<td>'+(rk==='1'?'🏆 1':esc(v))+'</td>';
+      if(/業績|分潤|淨毛利$|客單/.test(k)&&/^-?\d+(\.\d+)?$/.test(v)) v='$'+num(v);
+      return '<td>'+(k==='優惠類型'?'<b>'+esc(v)+'</b>':esc(v))+'</td>'; }).join('')+'</tr>';
+  });
+  h+='</table><div class="note">一筆訂單同時用碼又有自動折扣（R07 疊加）會同時算進兩種類型；組合價、贈品在訂單匯出沒有欄位可辨識，列出但不計。KOC 碼已扣 10% 分潤（R19）。</div>';
+  var a=d.rankAct;
+  if(a&&a.rows.length){
+    var ah=a.head, ak=['優惠類型','編號','優惠名稱','完成訂單','業績（實付）','淨毛利','淨毛利率'].filter(function(k){return ah.indexOf(k)>=0});
+    h+='<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--brand)">看每一檔活動</summary><table style="margin-top:8px"><tr>'+ak.map(function(k){return '<th>'+esc(k)+'</th>'}).join('')+'</tr>';
+    a.rows.forEach(function(r){ h+='<tr>'+ak.map(function(k){var v=r[ah.indexOf(k)]||''; if(/業績|淨毛利$/.test(k)&&/^-?\d+$/.test(v)) v='$'+num(v); return '<td>'+esc(v)+'</td>'}).join('')+'</tr>'; });
+    h+='</table></details>';
+  }
+  return h+'</div>';
 }
 function scaleBlock(d){
   var h='<h2>📈 加碼追蹤 <small>R32 加碼後至少觀察 48 小時｜R33 加碼後連續兩天 CPA 高於整體平均 → 回原預算</small></h2><div class="sec">';
