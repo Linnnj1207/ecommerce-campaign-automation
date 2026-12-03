@@ -11,7 +11,7 @@
 | 12 月活動優惠碼 | `python src/coupon_gen.py --proposals data/提案_2026-12_AI草稿.csv` | `outputs/優惠碼_2026-12.txt`、`優惠碼設定_2026-12.xlsx`、`2026年優惠規劃_更新.xlsx` |
 | 10 月優惠碼使用成效 | `python src/coupon_report.py --month 2026-10` | `outputs/優惠碼成效_2026-10.xlsx` |
 | 12 月文案素材＋短影音 | `python src/creative_gen.py copy／compose／video／audio` | `outputs/素材_2026-12/`（文案、方圖、直圖、短影音：D261202 雙享組、D261203 跨年） |
-| 11/16–11/22 投廣週報 | `python src/weekly_report.py --today 2026-11-27` | `outputs/投廣週報_2026-11-16_2026-11-22.xlsx`、主管摘要 `.md` |
+| 11/16–11/22 投廣週報 | `python src/weekly_report.py --today 2026-11-27` | `outputs/投廣週報_2026-11-16_2026-11-22.xlsx`、主管摘要 `.md`、`平台每日明細_2026-11-16_2026-11-22.csv`（統一格式＋換算說明） |
 | （延伸）加碼後追蹤 | `python src/scale_monitor.py --today 2026-11-27` | `outputs/加碼追蹤_2026-11-27.xlsx` |
 
 **一次跑完：`python run_all.py`**（約 40 秒）
