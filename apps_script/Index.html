@@ -60,6 +60,10 @@
   .act-box textarea{width:100%;min-height:60px;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;margin-bottom:8px}
   .btn-main{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
   .btn-main:disabled{opacity:.6;cursor:wait}
+  .btn-s{border:1px solid var(--line);background:#fff;border-radius:6px;padding:3px 10px;cursor:pointer;font-size:12.5px}
+  .btn-s.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+  .dn{width:100%;border:1px solid var(--line);border-radius:6px;padding:3px 6px;font-size:12px;margin-bottom:4px}
+  .dm{font-size:11.5px;margin-top:3px}
   #loading{padding:80px;text-align:center;color:var(--mute)}
   @media(max-width:860px){.camp-head{grid-template-columns:1fr}.chev{display:none}.steps{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.act{grid-template-columns:1fr}}
 </style>
@@ -106,7 +110,7 @@ function steps(c){
 }
 
 function render(d){
-  DATA=d;
+  DATA=d; DK=[];
   document.getElementById('sub').textContent='讀取時間 '+d.updated+'｜以「今天＝'+d.today+'」計算｜'+d.month+' 活動';
   var h='';
   if(d.ghError) h+='<div class="err">'+esc(d.ghError)+'（狀態仍以活動主檔為準）</div>';
@@ -156,17 +160,46 @@ function colsWithData(rows,from){
     n=Math.max(n,r.length); r.forEach(function(c,i){if(c) used[i]=1}); }
   var out=[]; for(var i=0;i<n;i++) if(used[i]) out.push(i); return out;
 }
+var DK=[]; // 建議列的參數（按鈕用索引，避免字串跳脫問題）
+function weekOf(x){ var m=String(x.title).match(/\d{1,2}\/\d{1,2}\s*[–-]\s*\d{1,2}\/\d{1,2}/); return m?m[0].replace(/\s/g,''):x.title; }
+function decideCell(x,head,r){
+  var g=function(n){var i=head.indexOf(n);return i>=0?(r[i]||''):''};
+  var k={week:weekOf(x),platform:g('平台'),ad:g('素材'),sug:g('建議')};
+  var idx=DK.push(k)-1, cur=(DATA&&DATA.decisions||{})[k.week+'|'+k.platform+'|'+k.ad];
+  var h='<div id="dc-'+idx+'">';
+  if(cur){
+    h+='<span class="badge '+(cur.decision==='採納'?'ok':'bad')+'">'+(cur.decision==='採納'?'✔ 採納':'✖ 不採納')+'</span>'+
+       '<div class="muted" style="font-size:11.5px;margin-top:2px">'+esc(cur.time)+(cur.note?'｜'+esc(cur.note):'')+'</div>'+
+       '<a href="javascript:void(0)" style="font-size:12px" onclick="decideForm('+idx+')">改決定</a>';
+  } else h+=decideButtons(idx);
+  return h+'</div>';
+}
+function decideButtons(idx){
+  return '<input id="dn-'+idx+'" class="dn" placeholder="說明（可不填）">'+
+    '<button class="btn-s ok" onclick="decide('+idx+',\'採納\')">採納</button> '+
+    '<button class="btn-s" onclick="decide('+idx+',\'不採納\')">不採納</button>'+
+    '<div class="muted dm" id="dm-'+idx+'"></div>';
+}
+function decideForm(idx){ document.getElementById('dc-'+idx).innerHTML=decideButtons(idx); }
+function decide(idx,dec){
+  var k=DK[idx], m=document.getElementById('dm-'+idx), note=(document.getElementById('dn-'+idx)||{}).value||'';
+  m.textContent='記錄中…';
+  google.script.run.withSuccessHandler(function(d){ var y=window.scrollY; render(d); window.scrollTo(0,y); })
+    .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; })
+    .webDecide(k.week,k.platform,k.ad,k.sug,dec,note);
+}
 function section(x){
   var h='<h2>'+esc(x.title)+' <small>'+esc(x.note)+'</small></h2><div class="sec">';
-  var head=null, open=false, keep=[];
+  var head=null, open=false, keep=[], decideTbl=false;
   var close=function(){ if(open){h+='</table>';open=false;} };
   x.rows.forEach(function(r){
     var filled=r.filter(String).length;
     if(filled===1&&r[0]){ close(); head=null;
       h+= r[0].length<=40&&!/[。；]/.test(r[0]) ? '<div class="sub-h">'+esc(r[0])+'</div>' : '<div class="note">'+esc(r[0])+'</div>'; return; }
     if(!head){ head=r; close(); keep=colsWithData(x.rows,x.rows.indexOf(r));
-      h+='<table><tr>'+keep.map(function(i){return '<th>'+esc(r[i]||'')+'</th>'}).join('')+'</tr>'; open=true; return; }
-    h+='<tr>'+keep.map(function(i){var c=r[i]||''; return '<td>'+(i===0?badge(c):esc(c))+'</td>'}).join('')+'</tr>';
+      decideTbl=(r[0]==='建議');
+      h+='<table><tr>'+keep.map(function(i){return '<th>'+esc(r[i]||'')+'</th>'}).join('')+(decideTbl?'<th>行銷決定（R28）</th>':'')+'</tr>'; open=true; return; }
+    h+='<tr>'+keep.map(function(i){var c=r[i]||''; return '<td>'+(i===0?badge(c):esc(c))+'</td>'}).join('')+(decideTbl?'<td style="min-width:170px">'+decideCell(x,head,r)+'</td>':'')+'</tr>';
   });
   close();
   if(x.charts&&x.charts.length) h+='<div class="charts">'+x.charts.map(function(u){return '<img src="'+u+'">'}).join('')+'</div>';

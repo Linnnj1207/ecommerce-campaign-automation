@@ -145,7 +145,8 @@ function webGetData(noCache, refresh) {
     ghError: gh.error || '',
     campaigns: campaigns,
     week: week,
-    dash: webDashSections_(ss)
+    dash: webDashSections_(ss),
+    decisions: webReadDecisions_(ss)
   };
 }
 
@@ -221,6 +222,59 @@ function webLog_(ss, row) {
     sh.getRange(1, 1, 1, 10).setFontWeight('bold').setBackground('#f3ece8');
   }
   sh.appendRow(row);
+}
+
+/* ---------------- 人做決定：採納／不採納投放調整建議（R28、R34） ---------------- */
+
+var WEB_DECIDE_TAB = '投放決策紀錄';
+var WEB_DECIDE_MAX = 3; // R34：一次不要同時調太多支（加碼＋暫停合計）
+
+/** 讀「投放決策紀錄」：同一週、同平台、同素材以最後一筆為準 */
+function webReadDecisions_(ss) {
+  var sh = ss.getSheetByName(WEB_DECIDE_TAB), out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues().forEach(function (r) {
+    out[r[1] + '|' + r[2] + '|' + r[3]] = { time: r[0], week: r[1], platform: r[2], ad: r[3], suggestion: r[4], decision: r[5], note: r[6], by: r[7] };
+  });
+  return out;
+}
+
+/**
+ * 網頁按「採納」或「不採納」。決定記在「投放決策紀錄」分頁（只新增列，不改其他分頁）。
+ * 採納加碼或暫停時檢查 R34：同一週已採納的加碼＋暫停不可超過 3 支。
+ */
+function webDecide(week, platform, ad, suggestion, decision, note) {
+  if (['採納', '不採納'].indexOf(decision) < 0) throw new Error('決定只能是「採納」或「不採納」');
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(10000)) throw new Error('有人正在記錄決定，請稍後再試');
+  try {
+    var ss = SpreadsheetApp.getActive();
+    var key = week + '|' + platform + '|' + ad;
+    var isAdjust = function (t) { return /加碼|暫停/.test(t); };
+    if (decision === '採納' && isAdjust(suggestion)) {
+      var dec = webReadDecisions_(ss), n = 0;
+      Object.keys(dec).forEach(function (k) {
+        var x = dec[k];
+        if (k !== key && x.week === week && x.decision === '採納' && isAdjust(x.suggestion)) n++;
+      });
+      if (n >= WEB_DECIDE_MAX) {
+        throw new Error('本週已採納 ' + n + ' 支加碼／暫停，已達上限 ' + WEB_DECIDE_MAX + ' 支（R34：一次不要同時調太多支，才看得出是哪一支的效果）。要採納這支，請先把其中一支改成不採納。');
+      }
+    }
+    var sh = ss.getSheetByName(WEB_DECIDE_TAB);
+    if (!sh) {
+      sh = ss.insertSheet(WEB_DECIDE_TAB);
+      sh.appendRow(['時間', '週期', '平台', '素材', '系統建議', '決定', '說明', '操作者']);
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, 8).setFontWeight('bold').setBackground('#f3ece8');
+    }
+    sh.appendRow([Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm'), week, platform, ad, suggestion,
+                  decision, String(note || '').trim(), Session.getActiveUser().getEmail() || '']);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return webGetData(false, false);
 }
 
 /* ---------------- 試算表 ---------------- */
