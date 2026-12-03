@@ -16,7 +16,7 @@ var WEB_DASH = '儀表板';
 
 function doGet() {
   return HtmlService.createTemplateFromFile('Index').evaluate()
-    .setTitle('lumi 活動系統')
+    .setTitle('電商活動提案與投放自動化｜lumi')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
