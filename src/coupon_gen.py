@@ -1,7 +1,8 @@
 """優惠碼產生器（R08、R10–R17）。
 
 用法：
-    python src/coupon_gen.py --proposals data/提案_2026-12.csv
+    python src/coupon_gen.py                  # 預設讀 data/提案_2026-12_AI草稿.csv（系統產出、含主管核准結果）
+    python src/coupon_gen.py --proposals data/提案_2026-12.csv   # 舊示範提案，僅供對照
 
 規則：
 - 只處理「審核通過」的提案（R08）；草稿、待審、退回一律不產碼
@@ -30,7 +31,8 @@ from margin import auto_discounts, worst_case
 
 def main():
     ap = argparse.ArgumentParser(description="優惠碼產生器")
-    ap.add_argument("--proposals", default="data/提案_2026-12.csv")
+    ap.add_argument("--proposals", default="data/提案_2026-12_AI草稿.csv",
+                    help="提案 CSV（預設與 run_all.py、creative_gen.py 相同，用系統產出的 AI 草稿）")
     args = ap.parse_args()
 
     rules = load_config("rules.toml")
