@@ -149,7 +149,8 @@ function webGetData(noCache, refresh) {
     week: week,
     dash: webDashSections_(ss),
     decisions: webReadDecisions_(ss),
-    coupons: webCoupons_(ss, campaigns)
+    coupons: webCoupons_(ss, campaigns),
+    scale: webReadScale_(ss)
   };
 }
 
@@ -236,8 +237,9 @@ var WEB_DECIDE_MAX = 3; // R34：一次不要同時調太多支（加碼＋暫�
 function webReadDecisions_(ss) {
   var sh = ss.getSheetByName(WEB_DECIDE_TAB), out = {};
   if (!sh || sh.getLastRow() < 2) return out;
-  sh.getRange(2, 1, sh.getLastRow() - 1, 8).getDisplayValues().forEach(function (r) {
-    out[r[1] + '|' + r[2] + '|' + r[3]] = { time: r[0], week: r[1], platform: r[2], ad: r[3], suggestion: r[4], decision: r[5], note: r[6], by: r[7] };
+  sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(8, Math.min(10, sh.getLastColumn()))).getDisplayValues().forEach(function (r) {
+    out[r[1] + '|' + r[2] + '|' + r[3]] = { time: r[0], week: r[1], platform: r[2], ad: r[3], suggestion: r[4], decision: r[5], note: r[6], by: r[7],
+                                         budgetFrom: r[8] || '', budgetTo: r[9] || '' };
   });
   return out;
 }
@@ -246,7 +248,15 @@ function webReadDecisions_(ss) {
  * 網頁按「採納」或「不採納」。決定記在「投放決策紀錄」分頁（只新增列，不改其他分頁）。
  * 採納加碼或暫停時檢查 R34：同一週已採納的加碼＋暫停不可超過 3 支。
  */
-function webDecide(week, platform, ad, suggestion, decision, note) {
+/** 「加碼追蹤」分頁（n8n 每天跑 scale_monitor.py 後寫入）：沒有分頁時回傳 null */
+function webReadScale_(ss) {
+  var sh = ss.getSheetByName('加碼追蹤');
+  if (!sh || sh.getLastRow() < 2) return null;
+  var v = sh.getDataRange().getDisplayValues();
+  return { head: v[0], rows: v.slice(1).filter(function (r) { return r.join('') !== ''; }) };
+}
+
+function webDecide(week, platform, ad, suggestion, decision, note, budgetFrom, budgetTo) {
   if (['採納', '不採納'].indexOf(decision) < 0) throw new Error('決定只能是「採納」或「不採納」');
   var lock = LockService.getDocumentLock();
   if (!lock.tryLock(10000)) throw new Error('有人正在記錄決定，請稍後再試');
@@ -254,6 +264,12 @@ function webDecide(week, platform, ad, suggestion, decision, note) {
     var ss = SpreadsheetApp.getActive();
     var key = week + '|' + platform + '|' + ad;
     var isAdjust = function (t) { return /加碼|暫停/.test(t); };
+    var bf = Number(String(budgetFrom || '').replace(/[^0-9.]/g, '')), bt = Number(String(budgetTo || '').replace(/[^0-9.]/g, ''));
+    if (decision === '採納' && /加碼/.test(suggestion)) {
+      if (!(bf > 0) || !(bt > 0)) throw new Error('採納加碼請填原預算與新預算，之後連續兩天 CPA 偏高時要提醒調回原預算（R33）');
+      var up = bt / bf - 1;
+      if (up < 0.1 - 1e-9 || up > 0.15 + 1e-9) throw new Error('加碼幅度 ' + Math.round(up * 1000) / 10 + '%，逐字稿規則是小幅加碼一成到一成五（R32）');
+    }
     if (decision === '採納' && isAdjust(suggestion)) {
       var dec = webReadDecisions_(ss), n = 0;
       Object.keys(dec).forEach(function (k) {
@@ -267,12 +283,15 @@ function webDecide(week, platform, ad, suggestion, decision, note) {
     var sh = ss.getSheetByName(WEB_DECIDE_TAB);
     if (!sh) {
       sh = ss.insertSheet(WEB_DECIDE_TAB);
-      sh.appendRow(['時間', '週期', '平台', '素材', '系統建議', '決定', '說明', '操作者']);
+      sh.appendRow(['時間', '週期', '平台', '素材', '系統建議', '決定', '說明', '操作者', '原預算', '新預算']);
       sh.setFrozenRows(1);
-      sh.getRange(1, 1, 1, 8).setFontWeight('bold').setBackground('#f3ece8');
+      sh.getRange(1, 1, 1, 10).setFontWeight('bold').setBackground('#f3ece8');
+    } else if (sh.getLastColumn() < 10) {
+      sh.getRange(1, 9, 1, 2).setValues([['原預算', '新預算']]).setFontWeight('bold').setBackground('#f3ece8');
     }
     sh.appendRow([Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm'), week, platform, ad, suggestion,
-                  decision, String(note || '').trim(), Session.getActiveUser().getEmail() || '']);
+                  decision, String(note || '').trim(), Session.getActiveUser().getEmail() || '',
+                  decision === '採納' && bf > 0 ? bf : '', decision === '採納' && bt > 0 ? bt : '']);
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
