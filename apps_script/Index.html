@@ -6,28 +6,32 @@
 <style>
   :root{--bg:#f6f4f1;--card:#fff;--ink:#2b2622;--mute:#8a817a;--line:#e8e2dc;--ok:#2f8f5b;--okbg:#e6f4ec;--warn:#b7791f;--warnbg:#fdf3e1;--bad:#c0392b;--badbg:#fbe9e7;--lock:#b9b1aa;--brand:#8c5a6b}
   *{box-sizing:border-box}
-  body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
-  header{background:var(--brand);color:#fff;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
-  header h1{margin:0;font-size:20px}
-  header .sub{opacity:.85;font-size:12.5px}
+  body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.55}
+  header{background:var(--brand);color:#fff;padding:18px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:22px;letter-spacing:.5px}
+  header .sub{opacity:.85;font-size:13px}
   header button{background:#fff;color:var(--brand);border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
-  header button:disabled{opacity:.6;cursor:wait}
-  main{padding:18px;overflow-x:auto}
-  .sheet{border-collapse:collapse;table-layout:fixed;background:#fff;margin:0 auto}
-  .sheet td{border:1px solid #eee;padding:4px 6px;vertical-align:middle;overflow:hidden;font-size:13px}
-  .sheet td.nw{white-space:nowrap;text-overflow:ellipsis}
-  .sheet td.wr{white-space:pre-wrap;word-break:break-word}
-  .sheet tr.camp-row{cursor:pointer}
-  .sheet tr.camp-row:hover td{filter:brightness(.96)}
-  .sheet tr.camp-row td:first-child:before{content:"▸ ";color:var(--brand)}
-  .sheet tr.camp-row.open td:first-child:before{content:"▾ "}
-  .sheet tr.detail-row>td{padding:0;border:0;background:#fdfcfb}
-  .charts{display:flex;gap:16px;flex-wrap:wrap;padding:10px}
-  .charts img{max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff}
-  .hint{font-size:12.5px;color:var(--mute);margin:0 auto 10px;max-width:1200px}
-  .err{background:var(--badbg);color:var(--bad);padding:10px 14px;border-radius:8px;margin-bottom:14px}
-  #loading{padding:80px;text-align:center;color:var(--mute)}
-  .detail{border-top:2px solid var(--brand);padding:18px;background:#fdfcfb}
+  main{max-width:1180px;margin:0 auto;padding:22px 20px 60px}
+  .quote{background:#fff;border-left:4px solid var(--brand);padding:10px 16px;border-radius:6px;color:var(--mute);font-size:13.5px;margin-bottom:18px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px}
+  .kpi{background:var(--card);border-radius:12px;padding:14px 16px;border:1px solid var(--line)}
+  .kpi .l{color:var(--mute);font-size:12.5px}.kpi .v{font-size:24px;font-weight:700;margin-top:2px}.kpi .d{font-size:12.5px}
+  .up{color:var(--ok)}.down{color:var(--bad)}
+  h2{font-size:17px;margin:26px 0 12px;display:flex;align-items:baseline;gap:10px}
+  h2 small{color:var(--mute);font-weight:400;font-size:12.5px}
+  .camp{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden}
+  .camp-head{display:grid;grid-template-columns:260px 1fr 28px;gap:16px;align-items:center;padding:16px 18px;cursor:pointer}
+  .camp-head:hover{background:#fcfbfa}
+  .camp .nm{font-weight:700;font-size:16px}.camp .meta{color:var(--mute);font-size:12.5px}
+  .steps{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .step{border-radius:10px;padding:8px 10px;font-size:12.5px;background:#f3f0ed;color:var(--mute);min-height:58px}
+  .step b{display:block;font-size:11.5px;font-weight:600;opacity:.8;margin-bottom:2px}
+  .step.ok{background:var(--okbg);color:var(--ok)}.step.warn{background:var(--warnbg);color:var(--warn)}
+  .step.bad{background:var(--badbg);color:var(--bad)}.step.lock{background:#f1efed;color:var(--lock)}
+  .step.na{background:#f6f5f3;color:#a59d96}
+  .chev{color:var(--mute);transition:transform .2s;text-align:center}.open .chev{transform:rotate(90deg)}
+  .detail{display:none;border-top:1px solid var(--line);padding:18px;background:#fdfcfb}
+  .open .detail{display:block}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
   .box{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
   .box h3{margin:0 0 8px;font-size:14px;color:var(--brand)}
@@ -43,100 +47,136 @@
   .act{display:grid;grid-template-columns:90px 160px 1fr;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13.5px;background:#fff}
   .act:first-child{border-radius:10px 10px 0 0}.act:last-child{border-radius:0 0 10px 10px;border-bottom:0}
   .muted{color:var(--mute)}.err{background:var(--badbg);color:var(--bad);padding:10px 14px;border-radius:8px;margin-bottom:14px}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-  .box{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-  @media(max-width:860px){.grid2{grid-template-columns:1fr}}
+  .sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px;overflow-x:auto}
+  .sec table td,.sec table th{font-size:13px}
+  .sec .sub-h{font-weight:700;margin:14px 0 6px;color:var(--brand);font-size:14px}
+  .note{color:var(--mute);font-size:12.5px;margin:6px 0}
+  .badge{display:inline-block;padding:1px 10px;border-radius:99px;font-size:12px;white-space:nowrap}
+  .badge.ok{background:var(--okbg);color:var(--ok)}.badge.warn{background:var(--warnbg);color:var(--warn)}.badge.bad{background:var(--badbg);color:var(--bad)}.badge.info{background:#eef2f7;color:#4a6584}
+  .charts{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}.charts img{max-width:100%;border:1px solid var(--line);border-radius:8px}
+  header button:disabled{opacity:.6;cursor:wait}
+  #loading{padding:80px;text-align:center;color:var(--mute)}
+  @media(max-width:860px){.camp-head{grid-template-columns:1fr}.chev{display:none}.steps{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.act{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header>
   <div><h1>電商活動提案與投放自動化</h1><div class="sub" id="sub">讀取中…</div></div>
-  <button id="btn" onclick="loadDash(true)">🔄 立即更新</button>
+  <button id="btn" onclick="load(true,true)">🔄 立即更新</button>
 </header>
 <main>
-  <div class="hint">本頁即時讀取「儀表板」分頁；點「② 每檔活動走到哪」的活動，可展開提案、審核、優惠碼、文案、腳本與素材。</div>
-  <div id="app"><div id="loading">讀取儀表板中…</div></div>
+  <div class="quote">「打開就看到每一檔活動現在走到哪：提案、主管審核、優惠碼、素材、上線後的成效都串在一起，不用我到處問、到處貼。」— 訪談 11:14</div>
+  <div id="app"><div id="loading">讀取活動主檔、提案與素材中…</div></div>
 </main>
 <script>
-var DASH=null, DATA=null, DATA_ERR='';
+var DATA = null;
+function load(noCache,refresh){
+  var btn=document.getElementById('btn'); btn.disabled=true; btn.textContent=refresh?'更新中…':'讀取中…';
+  document.getElementById('sub').textContent = refresh?'重新計算儀表板中…':'讀取中…';
+  google.script.run.withSuccessHandler(function(d){render(d);btn.disabled=false;btn.textContent='🔄 立即更新';}).withFailureHandler(function(e){
+    btn.disabled=false;btn.textContent='🔄 立即更新';
+    document.getElementById('app').innerHTML = '<div class="err">讀取失敗：'+esc(e.message)+'</div>';
+  }).webGetData(!!noCache,!!refresh);
+}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function num(v){var n=Number(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?v:n.toLocaleString('zh-TW')}
 
-function loadDash(refresh){
-  var btn=document.getElementById('btn'); btn.disabled=true; btn.textContent=refresh?'更新中…':'讀取中…';
-  google.script.run.withSuccessHandler(function(d){
-    DASH=d; renderDash(); btn.disabled=false; btn.textContent='🔄 立即更新';
-    document.getElementById('sub').textContent='讀取時間 '+d.loaded+'｜內容與試算表「儀表板」分頁相同';
-  }).withFailureHandler(function(e){
-    btn.disabled=false; btn.textContent='🔄 立即更新';
-    document.getElementById('app').innerHTML='<div class="err">讀取儀表板失敗：'+esc(e.message)+'</div>';
-  }).webGetDashboard(!!refresh);
-  loadData(!!refresh);
-}
-function loadData(noCache){
-  DATA=null; DATA_ERR='';
-  google.script.run.withSuccessHandler(function(d){DATA=d; fillOpen();})
-    .withFailureHandler(function(e){DATA_ERR=e.message; fillOpen();}).webGetData(noCache);
+function steps(c){
+  var s=[], r=c.review, st=r.status;
+  s.push({k:'提案', cls:'ok', t:(r.version?'✔ 送審 '+r.version:'✔ 已提案')+(c.proposal.light?'｜'+c.proposal.light:'')});
+  s.push(st==='審核通過'?{k:'主管審核',cls:'ok',t:'✔ 通過'+(r.reviewer?'｜'+r.reviewer:'')}
+        :st==='退回'?{k:'主管審核',cls:'bad',t:'✖ 退回'}
+        :st==='待審'?{k:'主管審核',cls:'warn',t:'⏳ 待審'}:{k:'主管審核',cls:'',t:'○ 草稿'});
+  if(!c.approved){ ['優惠碼','素材','上線／成效'].forEach(function(k){s.push({k:k,cls:'lock',t:'🔒 核准後才做'})}); return s; }
+  var cp=c.coupon;
+  s.push(cp.code?{k:'優惠碼',cls:'ok',t:'✔ '+cp.code}:!cp.need?{k:'優惠碼',cls:'na',t:'— 不需碼（自動折／組合價）'}:{k:'優惠碼',cls:'warn',t:'○ 待產碼'});
+  var cr=c.creative, img=!!(cr.square&&cr.story), vid=!cr.needVideo||!!cr.video;
+  s.push({k:'素材',cls:img&&vid?'ok':(cr.square||cr.story||cr.video?'warn':''),
+          t:(cr.square?'✔':'○')+' 方圖 '+(cr.story?'✔':'○')+' 直圖'+(cr.needVideo?' '+(cr.video?'✔':'○')+' 短影音':'')});
+  if(c.perf) s.push({k:'上線／成效',cls:'ok',t:'✔ ROAS '+c.perf.roas});
+  else if(c.live==='run') s.push({k:'上線／成效',cls:'warn',t:'▶ 進行中｜等週報回填'});
+  else if(c.live==='done') s.push({k:'上線／成效',cls:'warn',t:'已結束｜等週報回填'});
+  else s.push({k:'上線／成效',cls:'',t:'○ '+(c.liveText||'未上線')});
+  return s;
 }
 
-function renderDash(){
-  var d=DASH, nr=d.values.length, nc=d.cols.length;
-  // 合併儲存格
-  var span={}, covered={};
-  d.merges.forEach(function(m){
-    var r=m[0]-1,c=m[1]-1; span[r+','+c]=[m[2],m[3]];
-    for(var i=0;i<m[2];i++)for(var j=0;j<m[3];j++) if(i||j) covered[(r+i)+','+(c+j)]=1;
-  });
-  var chartsAt={}; d.charts.forEach(function(ch){(chartsAt[ch.row]=chartsAt[ch.row]||[]).push(ch)});
-  var visCols=d.cols.filter(function(w){return w>0}).length;
-  var h='<table class="sheet"><colgroup>'+d.cols.map(function(w){return w?'<col style="width:'+w+'px">':''}).join('')+'</colgroup>';
-  var inProgress=false, lastChartRow=0;
-  for(var r=0;r<nr;r++){
-    if(d.hiddenRows[r]) continue;
-    var first=String(d.values[r][0]||'').trim();
-    if(/^[\u2460-\u2473]/.test(first)) inProgress=/每檔活動/.test(first);
-    var m=inProgress && first.match(/^(D\d{4,})\s/);
-    if(chartsAt[r+1]){ h+=chartRow(chartsAt[r+1],visCols); lastChartRow=r+1; }
-    h+='<tr'+(m?' class="camp-row" data-id="'+m[1]+'" onclick="toggle(this)"':'')+'>';
-    for(var c=0;c<nc;c++){
-      if(!d.cols[c]||covered[r+','+c]) continue;
-      var sp=span[r+','+c], v=d.values[r][c], link=d.links[r][c];
-      var st='background:'+d.bg[r][c]+';color:'+d.color[r][c]+';font-weight:'+d.weight[r][c]+';font-size:'+Math.max(10,d.size[r][c]+2)+'px;text-align:'+(d.align[r][c]||'left').replace('general-','');
-      var txt=v==='TRUE'||v==='FALSE'?'':esc(v);
-      if(link) txt='<a href="'+esc(link)+'">'+txt+'</a>';
-      h+='<td'+(sp?' rowspan="'+sp[0]+'" colspan="'+sp[1]+'"':'')+' class="'+(d.wrap[r][c]?'wr':'nw')+'" style="'+st+'" title="'+esc(v)+'">'+txt+'</td>';
-    }
-    h+='</tr>';
+function render(d){
+  DATA=d;
+  document.getElementById('sub').textContent='讀取時間 '+d.updated+'｜以「今天＝'+d.today+'」計算｜'+d.month+' 活動';
+  var h='';
+  if(d.ghError) h+='<div class="err">'+esc(d.ghError)+'（狀態仍以活動主檔為準）</div>';
+
+  // ① 主管重點：讀組員儀表板（找不到才用備用算法）
+  var secs=(d.dash&&d.dash.sections)||[];
+  var s1=secs.filter(function(x){return /主管重點/.test(x.title)})[0];
+  var cs=d.campaigns;
+  if(s1&&s1.rows.length>=2){
+    h+='<h2>'+esc(s1.title)+' <small>'+esc(s1.note)+'</small></h2><div class="kpis">';
+    var lab=s1.rows[0], val=s1.rows[1];
+    lab.forEach(function(l,i){ if(!l&&!val[i]) return; h+=kpiTile(l||'草稿',val[i]||'',/變化/.test(l)?val[i]:''); });
+    h+='</div>';
+    s1.rows.slice(2).forEach(function(r){h+='<div class="note" style="margin:-12px 0 18px">'+esc(r.filter(String).join('　'))+'</div>'});
+  } else {
+    var cnt=function(st){return cs.filter(function(c){return c.review.status===st}).length};
+    h+='<div class="kpis">'+kpi('本月活動',cs.length+' 檔','')+kpi('審核通過',cnt('審核通過'),'')+kpi('退回',cnt('退回'),'')+'</div>';
   }
-  // 錨點在資料範圍外的圖表
-  var rest=[]; Object.keys(chartsAt).forEach(function(k){if(Number(k)>nr) rest=rest.concat(chartsAt[k])});
-  if(rest.length) h+=chartRow(rest,visCols);
-  h+='</table>';
+  // ② 的「已登記規劃表」（R09）等欄位，對應到每張卡片
+  var s2=secs.filter(function(x){return /每檔活動/.test(x.title)})[0], reg={};
+  if(s2&&s2.rows.length){ var hd=s2.rows[0]; s2.rows.slice(1).forEach(function(r){var m=String(r[0]).match(/^(D\d+)/); if(m){var o={};hd.forEach(function(k,i){o[k||('欄'+i)]=r[i]||''});reg[m[1]]=o;}}); }
+  cs.forEach(function(c){c.dashRow=reg[c.id]||null});
+  h+='<h2>每檔活動走到哪 <small>點一下看提案、文案、素材與短影音｜未核准的活動後面自動鎖住（R08）</small></h2>';
+  cs.forEach(function(c,i){h+=card(c,i)});
+
+  // ③ 之後的段落：照組員儀表板內容，用同一套樣式顯示
+  secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)) return; h+=section(x); });
+  h+='<p class="muted" style="margin-top:28px;font-size:12.5px">資料來源：活動主檔（LINE 審核由 n8n 回寫）、「儀表板」分頁（'+esc((d.dash&&d.dash.updated)||'')+'）；提案明細、文案、腳本與素材讀自 <a href="'+d.repo+'">GitHub 專案</a> 的系統產出。本頁只讀不寫。</p>';
   document.getElementById('app').innerHTML=h;
 }
-function chartRow(list,visCols){
-  return '<tr><td colspan="'+visCols+'" style="border:0;background:transparent"><div class="charts">'+
-    list.map(function(ch){return '<img src="'+ch.img+'">'}).join('')+'</div></td></tr>';
+function kpi(l,v,diff,lowerBetter){
+  var cls=''; if(diff&&lowerBetter!==null){var neg=String(diff).trim().charAt(0)==='-'; cls=(neg!==!!lowerBetter)?'down':'up';}
+  return '<div class="kpi"><div class="l">'+esc(l)+'</div><div class="v">'+esc(v)+'</div>'+(diff?'<div class="d '+cls+'">vs 前一週 '+esc(diff)+'</div>':'')+'</div>';
 }
-
-function toggle(tr){
-  var next=tr.nextElementSibling;
-  if(next&&next.classList.contains('detail-row')){ next.remove(); tr.classList.remove('open'); return; }
-  tr.classList.add('open');
-  var cells=tr.children.length, n=0; for(var i=0;i<cells;i++) n+=Number(tr.children[i].colSpan||1);
-  var d=document.createElement('tr'); d.className='detail-row'; d.dataset.id=tr.dataset.id;
-  d.innerHTML='<td colspan="'+n+'"><div class="detail">'+detailHtml(tr.dataset.id)+'</div></td>';
-  tr.parentNode.insertBefore(d,next);
+function kpiTile(l,v,diff){
+  var cls=''; if(diff){cls=String(diff).trim().charAt(0)==='-'?'down':'up';}
+  return '<div class="kpi"><div class="l">'+esc(l)+'</div><div class="v">'+esc(v)+'</div></div>';
 }
-function fillOpen(){
-  document.querySelectorAll('tr.detail-row').forEach(function(d){d.querySelector('.detail').innerHTML=detailHtml(d.dataset.id)});
+function badge(t){
+  var c=/暫停|🔴|退回/.test(t)?'bad':/加碼|🟢|通過/.test(t)?'ok':/觀察|🟡/.test(t)?'warn':/另計|👥/.test(t)?'info':'';
+  return c?'<span class="badge '+c+'">'+esc(t)+'</span>':esc(t);
 }
-function detailHtml(id){
-  if(DATA_ERR) return '<div class="err">讀取活動細節失敗：'+esc(DATA_ERR)+'</div>';
-  if(!DATA) return '<div class="muted">讀取提案、文案與素材中…</div>';
-  var c=DATA.campaigns.filter(function(x){return x.id===id})[0];
-  if(!c) return '<div class="muted">活動主檔找不到 '+esc(id)+'</div>';
-  return (DATA.ghError?'<div class="err">'+esc(DATA.ghError)+'</div>':'')+detail(c);
+function colsWithData(rows,from){
+  // 從表頭列往下到下一個單格列為止，只保留有內容的欄
+  var n=0, used={};
+  for(var k=from;k<rows.length;k++){ var r=rows[k]; if(k>from&&r.filter(String).length===1) break;
+    n=Math.max(n,r.length); r.forEach(function(c,i){if(c) used[i]=1}); }
+  var out=[]; for(var i=0;i<n;i++) if(used[i]) out.push(i); return out;
+}
+function section(x){
+  var h='<h2>'+esc(x.title)+' <small>'+esc(x.note)+'</small></h2><div class="sec">';
+  var head=null, open=false, keep=[];
+  var close=function(){ if(open){h+='</table>';open=false;} };
+  x.rows.forEach(function(r){
+    var filled=r.filter(String).length;
+    if(filled===1&&r[0]){ close(); head=null;
+      h+= r[0].length<=40&&!/[。；]/.test(r[0]) ? '<div class="sub-h">'+esc(r[0])+'</div>' : '<div class="note">'+esc(r[0])+'</div>'; return; }
+    if(!head){ head=r; close(); keep=colsWithData(x.rows,x.rows.indexOf(r));
+      h+='<table><tr>'+keep.map(function(i){return '<th>'+esc(r[i]||'')+'</th>'}).join('')+'</tr>'; open=true; return; }
+    h+='<tr>'+keep.map(function(i){var c=r[i]||''; return '<td>'+(i===0?badge(c):esc(c))+'</td>'}).join('')+'</tr>';
+  });
+  close();
+  if(x.charts&&x.charts.length) h+='<div class="charts">'+x.charts.map(function(u){return '<img src="'+u+'">'}).join('')+'</div>';
+  return h+'</div>';
+}
+function card(c,i){
+  var st=steps(c).map(function(s){return '<div class="step '+s.cls+'"><b>'+s.k+'</b>'+esc(s.t)+'</div>'}).join('');
+  return '<div class="camp" id="c'+i+'"><div class="camp-head" onclick="toggle('+i+')">'+
+    '<div><div class="nm">'+esc(c.name)+'</div><div class="meta">'+esc(c.id)+'｜'+esc(c.period)+'｜'+esc(c.platforms)+'</div></div>'+
+    '<div class="steps">'+st+'</div><div class="chev">›</div></div><div class="detail" id="d'+i+'"></div></div>';
+}
+function toggle(i){
+  var el=document.getElementById('c'+i), d=document.getElementById('d'+i);
+  if(!d.innerHTML) d.innerHTML=detail(DATA.campaigns[i]);
+  el.classList.toggle('open');
 }
 function detail(c){
   var p=c.proposal, r=c.review, h='<div class="grid2">';
@@ -148,7 +188,7 @@ function detail(c){
     p.combos.forEach(function(x){h+='<tr><td>'+esc(x.name)+'</td><td>$'+num(x.pay)+'</td><td>'+esc(x.margin)+'</td><td>'+esc(x.worst)+'</td></tr>'});h+='</table>';}
   h+='</div>';
   // 審核＋優惠碼
-  h+='<div class="box"><h3>② 主管審核</h3><div class="kv">'+row('狀態',r.status)+row('送審版本',r.version)+row('核准版本',r.approvedVersion)+row('審核人',r.reviewer)+row('意見',r.comment)+
+  h+='<div class="box"><h3>② 主管審核</h3><div class="kv">'+row('狀態',r.status)+row('送審版本',r.version)+row('核准版本',r.approvedVersion)+row('審核人',r.reviewer)+row('意見',r.comment)+(c.dashRow&&c.dashRow['已登記規劃表']?row('已登記規劃表',c.dashRow['已登記規劃表']):'')+
      (r.link?row('核准稿','<a href="'+esc(r.link)+'">開啟</a>',true):'')+'</div>';
   h+='<h3 style="margin-top:16px">③ 優惠碼</h3>';
   if(!c.approved) h+='<div class="locked">🔒 審核通過後才產碼（R08）</div>';
@@ -185,7 +225,7 @@ function detail(c){
   return h;
 }
 function row(k,v,raw){return '<div>'+esc(k)+'</div><div>'+(raw?v:esc(v||'—'))+'</div>'}
-loadDash(false);
+load(false,false);
 </script>
 </body>
 </html>

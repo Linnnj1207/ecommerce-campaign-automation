@@ -22,60 +22,47 @@ function doGet() {
 }
 
 /**
- * 網頁呼叫：讀「儀表板」分頁（值、顏色、粗體、合併儲存格、欄寬、圖表）。
- * refresh＝true 時先執行「程式碼.gs」的 refresh_()，等同在試算表勾「立即更新」。
+ * 讀組員的「儀表板」分頁，依 ①②③… 切成段落（標題、說明、表格列），給網頁用第一版的樣式顯示。
+ * 組員改儀表板內容或新增段落，網頁自動跟著變，不重算、不改「程式碼.gs」。
  */
-function webGetDashboard(refresh) {
-  if (refresh && typeof refresh_ === 'function') refresh_();
-  var sh = SpreadsheetApp.getActive().getSheetByName(WEB_DASH);
-  if (!sh) throw new Error('找不到「' + WEB_DASH + '」分頁');
-  var nr = sh.getLastRow();
-  var full = sh.getRange(1, 1, nr, sh.getLastColumn()).getDisplayValues();
-  // 只取有內容的欄，避免讀到圖表佔用的大量空白欄
-  var nc = 1;
-  full.forEach(function (row) { for (var c = row.length - 1; c >= nc; c--) if (row[c] !== '') { nc = c + 1; break; } });
-  var rg = sh.getRange(1, 1, nr, nc);
-  var out = {
-    values: full.map(function (row) { return row.slice(0, nc); }),
-    cols: [], hiddenRows: [], merges: [], charts: [],
-    loaded: Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm:ss')
-  };
-  var safe = function (name, fn, fallback) {
-    try { out[name] = fn(); } catch (e) { out[name] = fallback; console.warn(name + '：' + e.message); }
-  };
-  var blank = function (v) { return out.values.map(function (row) { return row.map(function () { return v; }); }); };
-  safe('bg', function () { return rg.getBackgrounds(); }, blank('#ffffff'));
-  safe('color', function () { return rg.getFontColors(); }, blank('#000000'));
-  safe('weight', function () { return rg.getFontWeights(); }, blank('normal'));
-  safe('size', function () { return rg.getFontSizes(); }, blank(10));
-  safe('align', function () { return rg.getHorizontalAlignments(); }, blank('general-left'));
-  safe('wrap', function () { return rg.getWraps(); }, blank(false));
-  safe('links', function () { return blank(''); }, blank(''));
-  safe('merges', function () {
-    return rg.getMergedRanges().map(function (m) { return [m.getRow(), m.getColumn(), m.getNumRows(), m.getNumColumns()]; });
-  }, []);
-  safe('cols', function () {
-    var w = []; for (var c = 1; c <= nc; c++) w.push(sh.isColumnHiddenByUser(c) ? 0 : sh.getColumnWidth(c)); return w;
-  }, out.values[0].map(function () { return 120; }));
-  safe('hiddenRows', function () {
-    var h = []; for (var r = 1; r <= nr; r++) h.push(sh.isRowHiddenByUser(r)); return h;
-  }, out.values.map(function () { return false; }));
-  safe('charts', function () {
-    var list = [];
+function webDashSections_(ss) {
+  var sh = ss.getSheetByName(WEB_DASH);
+  var res = { updated: '', sections: [] };
+  if (!sh) return res;
+  var v = sh.getDataRange().getDisplayValues();
+  var cur = null;
+  for (var r = 0; r < v.length; r++) {
+    var row = v[r].map(function (x) { return String(x).trim(); });
+    var first = row[0];
+    if (/^更新時間/.test(first)) { res.updated = first; continue; }
+    if (/^[\u2460-\u2473]/.test(first)) {
+      cur = { title: first, note: row.slice(1).filter(String).join('｜'), rows: [], charts: [], row: r + 1 };
+      res.sections.push(cur);
+      continue;
+    }
+    if (!cur) continue;
+    var last = -1;
+    for (var c = row.length - 1; c >= 0; c--) if (row[c] !== '') { last = c; break; }
+    if (last < 0) continue;
+    cur.rows.push(row.slice(0, last + 1));
+  }
+  // 圖表：依錨點列放進對應段落
+  try {
     sh.getCharts().forEach(function (ch) {
       try {
-        var ci = ch.getContainerInfo();
-        list.push({ row: ci.getAnchorRow(), col: ci.getAnchorColumn(),
-          img: 'data:image/png;base64,' + Utilities.base64Encode(ch.getAs('image/png').getBytes()) });
+        var at = ch.getContainerInfo().getAnchorRow(), sec = null;
+        res.sections.forEach(function (x) { if (x.row <= at) sec = x; });
+        if (sec) sec.charts.push('data:image/png;base64,' + Utilities.base64Encode(ch.getAs('image/png').getBytes()));
       } catch (e) { console.warn('圖表：' + e.message); }
     });
-    return list;
-  }, []);
-  return out;
+  } catch (e) { console.warn('圖表：' + e.message); }
+  return res;
 }
 
 /** 網頁呼叫：每檔活動的細節（點開活動時用） */
-function webGetData(noCache) {
+function webGetData(noCache, refresh) {
+  // refresh＝true：先執行「程式碼.gs」的 refresh_()，等同在試算表勾「🔄 立即更新」
+  if (refresh && typeof refresh_ === 'function') refresh_();
   var ss = SpreadsheetApp.getActive();
   var today = webToday_(ss);
   var master = webReadMaster_(ss);
@@ -157,7 +144,8 @@ function webGetData(noCache) {
     month: month, repo: 'https://github.com/' + WEB_REPO,
     ghError: gh.error || '',
     campaigns: campaigns,
-    week: week
+    week: week,
+    dash: webDashSections_(ss)
   };
 }
 
