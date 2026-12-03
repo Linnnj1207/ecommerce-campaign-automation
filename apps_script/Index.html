@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_blank">
+<meta charset="utf-8">
+<style>
+  :root{--bg:#f6f4f1;--card:#fff;--ink:#2b2622;--mute:#8a817a;--line:#e8e2dc;--ok:#2f8f5b;--okbg:#e6f4ec;--warn:#b7791f;--warnbg:#fdf3e1;--bad:#c0392b;--badbg:#fbe9e7;--lock:#b9b1aa;--brand:#8c5a6b}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.55}
+  header{background:var(--brand);color:#fff;padding:18px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:22px;letter-spacing:.5px}
+  header .sub{opacity:.85;font-size:13px}
+  header button{background:#fff;color:var(--brand);border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+  main{max-width:1180px;margin:0 auto;padding:22px 20px 60px}
+  .quote{background:#fff;border-left:4px solid var(--brand);padding:10px 16px;border-radius:6px;color:var(--mute);font-size:13.5px;margin-bottom:18px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px}
+  .kpi{background:var(--card);border-radius:12px;padding:14px 16px;border:1px solid var(--line)}
+  .kpi .l{color:var(--mute);font-size:12.5px}.kpi .v{font-size:24px;font-weight:700;margin-top:2px}.kpi .d{font-size:12.5px}
+  .up{color:var(--ok)}.down{color:var(--bad)}
+  h2{font-size:17px;margin:26px 0 12px;display:flex;align-items:baseline;gap:10px}
+  h2 small{color:var(--mute);font-weight:400;font-size:12.5px}
+  .camp{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden}
+  .camp-head{display:grid;grid-template-columns:260px 1fr 28px;gap:16px;align-items:center;padding:16px 18px;cursor:pointer}
+  .camp-head:hover{background:#fcfbfa}
+  .camp .nm{font-weight:700;font-size:16px}.camp .meta{color:var(--mute);font-size:12.5px}
+  .steps{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .step{border-radius:10px;padding:8px 10px;font-size:12.5px;background:#f3f0ed;color:var(--mute);min-height:58px}
+  .step b{display:block;font-size:11.5px;font-weight:600;opacity:.8;margin-bottom:2px}
+  .step.ok{background:var(--okbg);color:var(--ok)}.step.warn{background:var(--warnbg);color:var(--warn)}
+  .step.bad{background:var(--badbg);color:var(--bad)}.step.lock{background:#f1efed;color:var(--lock)}
+  .step.na{background:#f6f5f3;color:#a59d96}
+  .chev{color:var(--mute);transition:transform .2s;text-align:center}.open .chev{transform:rotate(90deg)}
+  .detail{display:none;border-top:1px solid var(--line);padding:18px;background:#fdfcfb}
+  .open .detail{display:block}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .box{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .box h3{margin:0 0 8px;font-size:14px;color:var(--brand)}
+  .kv{display:grid;grid-template-columns:96px 1fr;gap:4px 10px;font-size:13.5px}.kv div:nth-child(odd){color:var(--mute)}
+  table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{color:var(--mute);font-weight:500}
+  .media{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+  .media figure{margin:0;text-align:center;font-size:12px;color:var(--mute)}
+  .media img{height:240px;min-width:120px;background:#f1ece8;border-radius:8px;border:1px solid var(--line);display:block}
+  .media video{height:320px;aspect-ratio:9/16;border-radius:8px;background:#000;display:block}
+  .copy{font-size:13px;white-space:pre-wrap;margin:0 0 8px;padding:8px 10px;background:#faf8f6;border-radius:6px}
+  .tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:#f1ece8;color:var(--ink);margin-right:4px}
+  .locked{color:var(--lock);padding:16px;text-align:center;border:1px dashed var(--line);border-radius:10px}
+  .act{display:grid;grid-template-columns:90px 160px 1fr;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:13.5px;background:#fff}
+  .act:first-child{border-radius:10px 10px 0 0}.act:last-child{border-radius:0 0 10px 10px;border-bottom:0}
+  .muted{color:var(--mute)}.err{background:var(--badbg);color:var(--bad);padding:10px 14px;border-radius:8px;margin-bottom:14px}
+  #loading{padding:80px;text-align:center;color:var(--mute)}
+  @media(max-width:860px){.camp-head{grid-template-columns:1fr}.chev{display:none}.steps{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.act{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>lumi 活動進度</h1><div class="sub" id="sub">讀取中…</div></div>
+  <button onclick="load(true)">重新整理資料</button>
+</header>
+<main>
+  <div class="quote">「打開就看到每一檔活動現在走到哪：提案、主管審核、優惠碼、素材、上線後的成效都串在一起，不用我到處問、到處貼。」— 訪談 11:14</div>
+  <div id="app"><div id="loading">讀取活動主檔、提案與素材中…</div></div>
+</main>
+<script>
+var DATA = null;
+function load(noCache){
+  document.getElementById('sub').textContent = '讀取中…';
+  google.script.run.withSuccessHandler(render).withFailureHandler(function(e){
+    document.getElementById('app').innerHTML = '<div class="err">讀取失敗：'+esc(e.message)+'</div>';
+  }).webGetData(!!noCache);
+}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function num(v){var n=Number(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?v:n.toLocaleString('zh-TW')}
+
+function steps(c){
+  var s=[], r=c.review, st=r.status;
+  s.push({k:'提案', cls:'ok', t:(r.version?'✔ 送審 '+r.version:'✔ 已提案')+(c.proposal.light?'｜'+c.proposal.light:'')});
+  s.push(st==='審核通過'?{k:'主管審核',cls:'ok',t:'✔ 通過'+(r.reviewer?'｜'+r.reviewer:'')}
+        :st==='退回'?{k:'主管審核',cls:'bad',t:'✖ 退回'}
+        :st==='待審'?{k:'主管審核',cls:'warn',t:'⏳ 待審'}:{k:'主管審核',cls:'',t:'○ 草稿'});
+  if(!c.approved){ ['優惠碼','素材','上線／成效'].forEach(function(k){s.push({k:k,cls:'lock',t:'🔒 核准後才做'})}); return s; }
+  var cp=c.coupon;
+  s.push(cp.code?{k:'優惠碼',cls:'ok',t:'✔ '+cp.code}:!cp.need?{k:'優惠碼',cls:'na',t:'— 不需碼（自動折／組合價）'}:{k:'優惠碼',cls:'warn',t:'○ 待產碼'});
+  var cr=c.creative, img=!!(cr.square&&cr.story), vid=!cr.needVideo||!!cr.video;
+  s.push({k:'素材',cls:img&&vid?'ok':(cr.square||cr.story||cr.video?'warn':''),
+          t:(cr.square?'✔':'○')+' 方圖 '+(cr.story?'✔':'○')+' 直圖'+(cr.needVideo?' '+(cr.video?'✔':'○')+' 短影音':'')});
+  if(c.perf) s.push({k:'上線／成效',cls:'ok',t:'✔ ROAS '+c.perf.roas});
+  else if(c.live==='run') s.push({k:'上線／成效',cls:'warn',t:'▶ 進行中｜等週報回填'});
+  else if(c.live==='done') s.push({k:'上線／成效',cls:'warn',t:'已結束｜等週報回填'});
+  else s.push({k:'上線／成效',cls:'',t:'○ '+(c.liveText||'未上線')});
+  return s;
+}
+
+function render(d){
+  DATA=d;
+  document.getElementById('sub').textContent='資料更新 '+d.updated+'｜以「今天＝'+d.today+'」計算｜'+d.month+' 活動';
+  var h='';
+  if(d.ghError) h+='<div class="err">'+esc(d.ghError)+'（狀態仍以活動主檔為準）</div>';
+
+  // 重點
+  var cs=d.campaigns, cnt=function(s){return cs.filter(function(c){return c.review.status===s}).length};
+  var om={}; d.week.overall.forEach(function(o){om[o.name]=o});
+  var roas=om['導購 廣告投資報酬率 ROAS']||om['廣告投資報酬率 ROAS'], cpa=om['導購 每筆購買成本 CPA']||om['每筆購買成本 CPA'], sp=om['全平台花費（未稅，含好友）'];
+  h+='<div class="kpis">'+
+     kpi('本月活動',cs.length+' 檔','')+kpi('審核通過',cnt('審核通過'),'')+kpi('退回',cnt('退回'),'')+kpi('待審／草稿',cnt('待審')+cnt('草稿'),'')+
+     (roas?kpi('上週 ROAS（導購）',roas.now,roas.diff):'')+(cpa?kpi('上週 CPA（導購）','$'+num(cpa.now),cpa.diff,true):'')+(sp?kpi('上週總花費','$'+num(sp.now),sp.diff,null):'')+
+     '</div>';
+
+  h+='<h2>每檔活動走到哪 <small>點一下看提案、文案、素材與短影音｜未核准的活動後面自動鎖住（R08）</small></h2>';
+  cs.forEach(function(c,i){h+=card(c,i)});
+
+  if(d.week.actions.length){
+    h+='<h2>上線後成效：本週調整建議 <small>'+esc(d.week.title)+'｜購買數與金額為各平台後台自行回報（R29）</small></h2><div>';
+    d.week.actions.forEach(function(a){
+      var cls=/暫停/.test(a.action)?'bad':/加碼/.test(a.action)?'ok':'warn';
+      h+='<div class="act"><div><span class="step '+cls+'" style="min-height:0;padding:2px 10px;display:inline-block">'+esc(a.action)+'</span></div><div><b>'+esc(a.ad)+'</b><div class="muted">'+esc(a.platform)+'</div></div><div>'+esc(a.why)+'</div></div>';
+    });
+    h+='</div>';
+  }
+  h+='<p class="muted" style="margin-top:28px;font-size:12.5px">資料來源：活動主檔（LINE 審核由 n8n 回寫）、投廣週報分頁；提案明細、文案、腳本與素材讀自 <a href="'+d.repo+'">GitHub 專案</a> 的系統產出。本頁只讀不寫。</p>';
+  document.getElementById('app').innerHTML=h;
+}
+function kpi(l,v,diff,lowerBetter){
+  var cls=''; if(diff&&lowerBetter!==null){var neg=String(diff).trim().charAt(0)==='-'; cls=(neg!==!!lowerBetter)?'down':'up';}
+  return '<div class="kpi"><div class="l">'+esc(l)+'</div><div class="v">'+esc(v)+'</div>'+(diff?'<div class="d '+cls+'">vs 前一週 '+esc(diff)+'</div>':'')+'</div>';
+}
+function card(c,i){
+  var st=steps(c).map(function(s){return '<div class="step '+s.cls+'"><b>'+s.k+'</b>'+esc(s.t)+'</div>'}).join('');
+  return '<div class="camp" id="c'+i+'"><div class="camp-head" onclick="toggle('+i+')">'+
+    '<div><div class="nm">'+esc(c.name)+'</div><div class="meta">'+esc(c.id)+'｜'+esc(c.period)+'｜'+esc(c.platforms)+'</div></div>'+
+    '<div class="steps">'+st+'</div><div class="chev">›</div></div><div class="detail" id="d'+i+'"></div></div>';
+}
+function toggle(i){
+  var el=document.getElementById('c'+i), d=document.getElementById('d'+i);
+  if(!d.innerHTML) d.innerHTML=detail(DATA.campaigns[i]);
+  el.classList.toggle('open');
+}
+function detail(c){
+  var p=c.proposal, r=c.review, h='<div class="grid2">';
+  // 提案
+  h+='<div class="box"><h3>① 提案</h3><div class="kv">'+
+     row('優惠',c.offer)+row('對象',c.audience)+row('主標',p.title)+row('副標',p.subtitle)+row('投放平台',c.platforms)+
+     row('色系排版',p.color)+row('模特參考',p.model)+row('發想依據',p.basis)+row('最慘毛利',(p.worstMargin||'')+(p.light?'（'+p.light+'）':''))+'</div>';
+  if(p.combos.length){h+='<table style="margin-top:10px"><tr><th>購買組合</th><th>實付</th><th>毛利率</th><th>疊加最慘</th></tr>';
+    p.combos.forEach(function(x){h+='<tr><td>'+esc(x.name)+'</td><td>$'+num(x.pay)+'</td><td>'+esc(x.margin)+'</td><td>'+esc(x.worst)+'</td></tr>'});h+='</table>';}
+  h+='</div>';
+  // 審核＋優惠碼
+  h+='<div class="box"><h3>② 主管審核</h3><div class="kv">'+row('狀態',r.status)+row('送審版本',r.version)+row('核准版本',r.approvedVersion)+row('審核人',r.reviewer)+row('意見',r.comment)+
+     (r.link?row('核准稿','<a href="'+esc(r.link)+'">開啟</a>',true):'')+'</div>';
+  h+='<h3 style="margin-top:16px">③ 優惠碼</h3>';
+  if(!c.approved) h+='<div class="locked">🔒 審核通過後才產碼（R08）</div>';
+  else if(!c.coupon.need&&!c.coupon.code) h+='<div class="muted">此活動為自動折扣、組合價或贈品，不需優惠碼（R10）</div>';
+  else h+='<div class="kv">'+row('優惠碼',c.coupon.code||'待產碼')+row('到期時間',c.coupon.expire)+row('每碼限用',c.coupon.perCode)+row('每會員限用',c.coupon.perMember)+row('可否併用',c.coupon.stack)+'</div>';
+  h+='</div></div>';
+  // 素材
+  h+='<div class="box" style="margin-top:18px"><h3>④ 文案與素材</h3>';
+  if(!c.approved){h+='<div class="locked">🔒 審核通過後才產文案與素材（R08）</div></div>';}
+  else{
+    var cr=c.creative;
+    h+='<div class="media">'+
+       (cr.square?'<figure><a href="'+esc(cr.square)+'"><img src="'+esc(cr.square)+'" loading="lazy"></a>方圖 1:1</figure>':'<figure class="muted">○ 方圖未產出</figure>')+
+       (cr.story?'<figure><a href="'+esc(cr.story)+'"><img src="'+esc(cr.story)+'" loading="lazy"></a>限動直圖 9:16</figure>':'<figure class="muted">○ 直圖未產出</figure>')+
+       (cr.needVideo?(cr.video?'<figure><video src="'+esc(cr.video)+'" controls preload="metadata" playsinline></video>短影音（9:16）</figure>':'<figure class="muted">○ 短影音未產出</figure>'):'')+
+       '</div>';
+    if(cr.needVideo&&cr.script){
+      h+='<h3 style="margin-top:16px">短影音腳本 <span class="tag">'+esc(cr.script.status||'')+'</span> <a style="font-size:12px;font-weight:400" href="'+esc(cr.script.url)+'">看完整腳本</a></h3>';
+      if(cr.script.rows.length){h+='<table><tr><th>秒數</th><th>畫面</th><th>旁白</th><th>字幕</th></tr>';
+        cr.script.rows.forEach(function(x){h+='<tr><td>'+esc(x.sec)+'</td><td>'+esc(x.scene)+'</td><td>'+esc(x.voice)+'</td><td>'+esc(x.caption)+'</td></tr>'});h+='</table>';}
+    }
+    if(cr.copy.length){
+      h+='<h3 style="margin-top:16px">各平台文案</h3>';
+      cr.copy.forEach(function(x){h+='<div><span class="tag">'+esc(x.platform)+'</span><span class="muted" style="font-size:12px">'+esc(x.item)+'</span></div><p class="copy">'+esc(x.text)+'</p>'});
+    } else h+='<div class="muted" style="margin-top:10px">○ 文案未產出</div>';
+    h+='</div>';
+  }
+  // 成效
+  h+='<div class="box" style="margin-top:18px"><h3>⑤ 上線與成效</h3>';
+  if(!c.approved) h+='<div class="locked">🔒 未核准，不會上線</div>';
+  else if(c.perf){var f=c.perf;h+='<div class="kv">'+row('期間',f.range)+row('花費','$'+num(f.spend))+row('購買數',f.purchases)+row('購買金額','$'+num(f.revenue))+row('CPA','$'+num(f.cpa))+row('ROAS',f.roas)+'</div>';}
+  else h+='<div class="muted">'+esc(c.period)+' 檔期，'+esc(c.liveText||'尚未上線')+'。上線後，活動主檔「投放成效」欄位有數字就會自動顯示在這裡。</div>';
+  h+='</div>';
+  return h;
+}
+function row(k,v,raw){return '<div>'+esc(k)+'</div><div>'+(raw?v:esc(v||'—'))+'</div>'}
+load(false);
+</script>
+</body>
+</html>
