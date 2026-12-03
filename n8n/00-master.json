@@ -1,0 +1,464 @@
+{
+  "id": "hXVXIKnxLBovuSDL",
+  "name": "lumi 00 驗收五大流程",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "15509c3e-391c-4927-a13e-015132aec00c",
+      "name": "手動執行",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/proposal",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "2ecfaef9-489c-4c00-b180-a899e3383b0f",
+      "name": "① 12 月活動提案",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/approval-status",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "ea401edf-c3bc-4b24-bd96-27110ae99a6f",
+      "name": "審核狀態檢查",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2ad853d6-4873-46d7-a453-2d2c74de3e40",
+              "leftValue": "={{ $json.approved_count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c5265f1d-4667-4aa3-9527-eab3657b7bee",
+      "name": "有審核通過的提案？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/coupon-gen",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "e33e35f3-7ad7-4d6b-9c33-668676299817",
+      "name": "② 12 月優惠碼",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/coupon-report",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "66135e18-dc5b-4034-8450-e98c2f2d5497",
+      "name": "③ 10 月優惠碼成效",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/creative-copy",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "969daf5a-3e2d-5722-a68f-7c1d378d87e8",
+      "name": "④-1 文案與腳本草稿",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/creative-compose",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "77e0fd70-213c-47a2-9ec9-7c68c8d08168",
+      "name": "④-2 方圖直圖疊字",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/creative-video",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "1ec0e0f7-3b20-4846-a9e0-5a6e3f7c0c9b",
+      "name": "④-3 短影音",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/ads-report",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "0dd52dd1-4eec-415d-ac46-021eb7cc53a7",
+      "name": "⑤ 11/16–11/22 投廣週報",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/dashboard-data",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "a2d8fe91-29a0-5ce0-8f70-8904d53388c7",
+      "name": "更新本機儀表板資料",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/dashboard-index",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "54f432f4-8299-5f73-8891-4950618a862f",
+      "name": "更新展示首頁",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/outputs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "cdeb9d6a-a6fd-46a7-bfe6-5aee7137da05",
+      "name": "五項產出彙整",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "手動執行": {
+      "main": [
+        [
+          {
+            "node": "① 12 月活動提案",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "① 12 月活動提案": {
+      "main": [
+        [
+          {
+            "node": "審核狀態檢查",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "審核狀態檢查": {
+      "main": [
+        [
+          {
+            "node": "有審核通過的提案？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "有審核通過的提案？": {
+      "main": [
+        [
+          {
+            "node": "② 12 月優惠碼",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "② 12 月優惠碼": {
+      "main": [
+        [
+          {
+            "node": "③ 10 月優惠碼成效",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "③ 10 月優惠碼成效": {
+      "main": [
+        [
+          {
+            "node": "④-1 文案與腳本草稿",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "④-1 文案與腳本草稿": {
+      "main": [
+        [
+          {
+            "node": "④-2 方圖直圖疊字",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "④-2 方圖直圖疊字": {
+      "main": [
+        [
+          {
+            "node": "④-3 短影音",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "④-3 短影音": {
+      "main": [
+        [
+          {
+            "node": "⑤ 11/16–11/22 投廣週報",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⑤ 11/16–11/22 投廣週報": {
+      "main": [
+        [
+          {
+            "node": "更新本機儀表板資料",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "更新本機儀表板資料": {
+      "main": [
+        [
+          {
+            "node": "更新展示首頁",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "更新展示首頁": {
+      "main": [
+        [
+          {
+            "node": "五項產出彙整",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
