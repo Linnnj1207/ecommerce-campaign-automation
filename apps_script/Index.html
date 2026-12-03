@@ -141,7 +141,7 @@ function render(d){
 
   h+=couponBlock(d.coupons);
   // ③ 之後的段落：照組員儀表板內容，用同一套樣式顯示
-  secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)) return; h+=section(x); if(/投廣週報/.test(x.title)) h+=scaleBlock(d); if(/真的有賺/.test(x.title)) h+=rankBlock(d); });
+  secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)) return; h+=section(x); if(/投廣週報/.test(x.title)) h+='<div id="scale-wrap">'+scaleBlock(d)+'</div>'; if(/真的有賺/.test(x.title)) h+=rankBlock(d); });
   h+='<p class="muted" style="margin-top:28px;font-size:12.5px">資料來源：活動主檔（LINE 審核由 n8n 回寫）、「儀表板」分頁（'+esc((d.dash&&d.dash.updated)||'')+'）；提案明細、文案、腳本與素材讀自 <a href="'+d.repo+'">GitHub 專案</a> 的系統產出。本頁只讀不寫。</p>';
   document.getElementById('app').innerHTML=h;
 }
@@ -168,7 +168,7 @@ var DK=[]; // 建議列的參數（按鈕用索引，避免字串跳脫問題）
 function weekOf(x){ var m=String(x.title).match(/\d{1,2}\/\d{1,2}\s*[–-]\s*\d{1,2}\/\d{1,2}/); return m?m[0].replace(/\s/g,''):x.title; }
 function decideCell(x,head,r){
   var g=function(n){var i=head.indexOf(n);return i>=0?(r[i]||''):''};
-  var k={week:weekOf(x),platform:g('平台'),ad:g('素材'),sug:g('建議')};
+  var k={week:weekOf(x),platform:g('平台'),ad:g('素材'),sug:g('建議'),x:x,head:head,row:r};
   var idx=DK.push(k)-1, cur=(DATA&&DATA.decisions||{})[k.week+'|'+k.platform+'|'+k.ad];
   k.boost=/加碼/.test(k.sug);
   var h='<div id="dc-'+idx+'">';
@@ -195,9 +195,21 @@ function suggestBudget(idx){
 function decideForm(idx){ document.getElementById('dc-'+idx).innerHTML=decideButtons(idx); }
 function decide(idx,dec){
   var k=DK[idx], m=document.getElementById('dm-'+idx), note=(document.getElementById('dn-'+idx)||{}).value||'';
-  m.textContent='記錄中…';
-  google.script.run.withSuccessHandler(function(d){ var y=window.scrollY; render(d); window.scrollTo(0,y); })
-    .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; })
+  m.style.color=''; m.textContent='記錄中…';
+  document.querySelectorAll('#dc-'+idx+' button').forEach(function(b){b.disabled=true});
+  google.script.run.withSuccessHandler(function(r){
+      // 就地更新：只換這一格與「加碼追蹤」，不重讀整頁
+      DATA.decisions=r.decisions;
+      var cell=document.getElementById('dc-'+idx), tmp=document.createElement('div');
+      tmp.innerHTML=decideCell(k.x,k.head,k.row); cell.replaceWith(tmp.firstChild);
+      var sw=document.getElementById('scale-wrap'); if(sw) sw.innerHTML=scaleBlock(DATA);
+      if(dec==='採納'&&k.boost&&sw){
+        sw.scrollIntoView({behavior:'smooth',block:'start'});
+        var hit=[].slice.call(sw.querySelectorAll('td')).filter(function(td){return td.textContent===k.ad})[0];
+        if(hit){ var tr=hit.parentNode; tr.style.transition='background 1.5s'; tr.style.background='#fff3c4'; setTimeout(function(){tr.style.background=''},2500); }
+      }
+    })
+    .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; document.querySelectorAll('#dc-'+idx+' button').forEach(function(b){b.disabled=false}); })
     .webDecide(k.week,k.platform,k.ad,k.sug,dec,note,(document.getElementById('bf-'+idx)||{}).value||'',(document.getElementById('bt-'+idx)||{}).value||'');
 }
 function rankBlock(d){

@@ -306,7 +306,8 @@ function webDecide(week, platform, ad, suggestion, decision, note, budgetFrom, b
   } finally {
     lock.releaseLock();
   }
-  return webGetData(false, false);
+  // 只回傳決策紀錄（不重讀整頁），網頁就地更新，速度快很多
+  return { decisions: webReadDecisions_(SpreadsheetApp.getActive()) };
 }
 
 /* ---------------- 優惠碼：整串可複製＋逐碼檢核（R10–R17） ---------------- */
