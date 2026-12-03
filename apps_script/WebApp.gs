@@ -1,26 +1,71 @@
 /**
- * lumi 活動進度網頁（Apps Script 網頁應用程式）
+ * lumi 活動系統（Apps Script 網頁應用程式）
  * 逐字稿 11:14：「一個地方，打開就看到每一檔活動現在走到哪：
  *   提案、主管審核、優惠碼、素材、上線後的成效都串在一起，不用我到處問、到處貼。」
  *
- * 只讀不寫，不改任何分頁；資料都從系統產出即時讀取：
- *   - 活動主檔（試算表）：狀態、審核、優惠碼、成效 ← n8n LINE 審核會回寫這裡
- *   - GitHub：提案明細（R03 欄位、3 組合毛利）、文案、腳本、方圖／直圖／短影音
- *   - 投廣週報（試算表）：整體成效與本週調整建議
+ * 第一步：把「儀表板」分頁（由「程式碼.gs」產生）原樣搬到網頁，
+ *   組員改儀表板的計算或欄位，網頁自動跟著變，不重算、不改「程式碼.gs」。
+ * 加上：點「② 每檔活動走到哪」的活動，展開提案明細、審核、優惠碼、文案、腳本、方圖／直圖、短影音。
+ *   細節資料讀活動主檔與 GitHub 系統產出（data/提案_<月>_AI草稿.csv、outputs/素材_<月>/）。
  * 本檔函式一律以 web 開頭，不與「程式碼.gs」的函式撞名。
  */
 var WEB_REPO = 'Linnnj1207/ecommerce-campaign-automation';
 var WEB_BRANCH = 'main';
-var WEB_CACHE_SEC = 300; // GitHub 資料快取 5 分鐘；網頁上按「重新整理資料」可略過快取
+var WEB_CACHE_SEC = 300; // GitHub 資料快取 5 分鐘；網頁上按「立即更新」會略過快取
+var WEB_DASH = '儀表板';
 
 function doGet() {
   return HtmlService.createTemplateFromFile('Index').evaluate()
-    .setTitle('lumi 活動進度')
+    .setTitle('lumi 活動系統')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
-/** 網頁呼叫：回傳所有活動與週報重點 */
+/**
+ * 網頁呼叫：讀「儀表板」分頁（值、顏色、粗體、合併儲存格、欄寬、圖表）。
+ * refresh＝true 時先執行「程式碼.gs」的 refresh_()，等同在試算表勾「立即更新」。
+ */
+function webGetDashboard(refresh) {
+  if (refresh && typeof refresh_ === 'function') refresh_();
+  var sh = SpreadsheetApp.getActive().getSheetByName(WEB_DASH);
+  if (!sh) throw new Error('找不到「' + WEB_DASH + '」分頁');
+  var nr = sh.getLastRow(), nc = sh.getLastColumn();
+  var rg = sh.getRange(1, 1, nr, nc);
+  var cols = [];
+  for (var c = 1; c <= nc; c++) cols.push(sh.isColumnHiddenByUser(c) ? 0 : sh.getColumnWidth(c));
+  var hiddenRows = [];
+  for (var r = 1; r <= nr; r++) hiddenRows.push(sh.isRowHiddenByUser(r));
+  var merges = rg.getMergedRanges().map(function (m) {
+    return [m.getRow(), m.getColumn(), m.getNumRows(), m.getNumColumns()];
+  });
+  // 連結（例如核准稿、素材連結）
+  var links = rg.getRichTextValues().map(function (row) {
+    return row.map(function (rt) { return rt ? (rt.getLinkUrl() || '') : ''; });
+  });
+  var charts = sh.getCharts().map(function (ch) {
+    var ci = ch.getContainerInfo();
+    var title = '';
+    try { title = ch.getOptions().get('title') || ''; } catch (e) {}
+    return {
+      row: ci.getAnchorRow(), col: ci.getAnchorColumn(), title: title,
+      img: 'data:image/png;base64,' + Utilities.base64Encode(ch.getAs('image/png').getBytes())
+    };
+  });
+  return {
+    values: rg.getDisplayValues(),
+    bg: rg.getBackgrounds(),
+    color: rg.getFontColors(),
+    weight: rg.getFontWeights(),
+    size: rg.getFontSizes(),
+    align: rg.getHorizontalAlignments(),
+    wrap: rg.getWraps(),
+    links: links,
+    cols: cols, hiddenRows: hiddenRows, merges: merges, charts: charts,
+    loaded: Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm:ss')
+  };
+}
+
+/** 網頁呼叫：每檔活動的細節（點開活動時用） */
 function webGetData(noCache) {
   var ss = SpreadsheetApp.getActive();
   var today = webToday_(ss);
