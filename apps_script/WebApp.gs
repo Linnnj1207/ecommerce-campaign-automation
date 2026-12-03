@@ -149,6 +149,80 @@ function webGetData(noCache, refresh) {
   };
 }
 
+/* ---------------- 人做決定：送審／重新送審（R05） ---------------- */
+
+/**
+ * 網頁按「送審」或「重新送審」。
+ *   草稿 → 待審（版本不變；空白則 v1）
+ *   退回 → 待審（版本 +1，例：v1 → v2），清空核准版本與審核人，舊版素材不可再用
+ *   待審、審核通過 → 不可送
+ * 只寫活動主檔的「審核狀態、送審版本、核准版本、LINE 審核人、審核意見」，
+ * n8n「lumi 06 LINE 主管審核」會讀「待審」與送審版本推卡片給主管。每次動作記在「送審紀錄」分頁。
+ */
+function webSubmit(id, note) {
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(10000)) throw new Error('有人正在更新活動主檔，請稍後再試');
+  try {
+    var ss = SpreadsheetApp.getActive();
+    var sh = ss.getSheetByName('活動主檔');
+    var v = sh.getDataRange().getDisplayValues();
+    var h = -1;
+    for (var i = 0; i < Math.min(v.length, 20); i++) {
+      if (v[i].some(function (c) { return String(c).trim() === '活動編號'; })) { h = i; break; }
+    }
+    if (h < 0) throw new Error('活動主檔找不到「活動編號」標題列');
+    var head = v[h].map(function (c) { return String(c).trim(); });
+    var col = function (n) {
+      var j = head.indexOf(n);
+      if (j < 0) throw new Error('活動主檔缺少欄位：' + n);
+      return j + 1;
+    };
+    var r = -1;
+    for (var k = h + 1; k < v.length; k++) if (String(v[k][col('活動編號') - 1]).trim() === id) { r = k; break; }
+    if (r < 0) throw new Error('活動主檔找不到 ' + id);
+    var row = r + 1;
+    var status = String(v[r][col('審核狀態') - 1]).trim() || '草稿';
+    var ver = String(v[r][col('送審版本') - 1]).trim();
+    var n = Number((ver.match(/\d+/) || [0])[0]);
+    var now = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm');
+    note = String(note || '').trim();
+    var action, newVer;
+    if (status === '草稿') {
+      action = '送審'; newVer = 'v' + Math.max(n, 1);
+    } else if (status === '退回') {
+      if (!note) throw new Error('重新送審請先寫「這版改了什麼」');
+      action = '重新送審'; newVer = 'v' + (n + 1);
+    } else {
+      throw new Error(id + ' 目前是「' + status + '」，不能送審');
+    }
+    sh.getRange(row, col('審核狀態')).setValue('待審');
+    sh.getRange(row, col('送審版本')).setValue(newVer);
+    if (action === '重新送審') {
+      sh.getRange(row, col('核准版本')).setValue('');
+      sh.getRange(row, col('LINE 審核人')).setValue('');
+    }
+    sh.getRange(row, col('審核意見')).setValue(newVer + ' ' + action + '（網頁 ' + now + '）' + (note ? '：' + note : ''));
+    webLog_(ss, [now, id, String(v[r][col('活動名稱') - 1]), action, ver || '—', newVer, status,
+                 String(v[r][col('審核意見') - 1]), note, Session.getActiveUser().getEmail() || '']);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  if (typeof refresh_ === 'function') { try { refresh_(); } catch (e) { console.warn(e); } }
+  return webGetData(false, false);
+}
+
+function webLog_(ss, row) {
+  var sh = ss.getSheetByName('送審紀錄');
+  if (!sh) {
+    sh = ss.insertSheet('送審紀錄');
+    sh.appendRow(['時間', '活動編號', '活動名稱', '動作', '原版本', '新版本', '原狀態', '原審核意見（主管）', '說明（這版改了什麼）', '操作者']);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, 10).setFontWeight('bold').setBackground('#f3ece8');
+  }
+  sh.appendRow(row);
+}
+
 /* ---------------- 試算表 ---------------- */
 
 function webToday_(ss) {

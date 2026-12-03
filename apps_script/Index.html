@@ -55,6 +55,11 @@
   .badge.ok{background:var(--okbg);color:var(--ok)}.badge.warn{background:var(--warnbg);color:var(--warn)}.badge.bad{background:var(--badbg);color:var(--bad)}.badge.info{background:#eef2f7;color:#4a6584}
   .charts{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}.charts img{max-width:100%;border:1px solid var(--line);border-radius:8px}
   header button:disabled{opacity:.6;cursor:wait}
+  .act-box{margin-top:12px;padding:12px;border:1px dashed var(--brand);border-radius:10px;background:#fbf7f8}
+  .act-box.wait{border-color:var(--warn);background:var(--warnbg);color:var(--warn)}
+  .act-box textarea{width:100%;min-height:60px;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit;margin-bottom:8px}
+  .btn-main{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
+  .btn-main:disabled{opacity:.6;cursor:wait}
   #loading{padding:80px;text-align:center;color:var(--mute)}
   @media(max-width:860px){.camp-head{grid-template-columns:1fr}.chev{display:none}.steps{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.act{grid-template-columns:1fr}}
 </style>
@@ -190,6 +195,7 @@ function detail(c){
   // 審核＋優惠碼
   h+='<div class="box"><h3>② 主管審核</h3><div class="kv">'+row('狀態',r.status)+row('送審版本',r.version)+row('核准版本',r.approvedVersion)+row('審核人',r.reviewer)+row('意見',r.comment)+(c.dashRow&&c.dashRow['已登記規劃表']?row('已登記規劃表',c.dashRow['已登記規劃表']):'')+
      (r.link?row('核准稿','<a href="'+esc(r.link)+'">開啟</a>',true):'')+'</div>';
+  h+=submitBox(c);
   h+='<h3 style="margin-top:16px">③ 優惠碼</h3>';
   if(!c.approved) h+='<div class="locked">🔒 審核通過後才產碼（R08）</div>';
   else if(!c.coupon.need&&!c.coupon.code) h+='<div class="muted">此活動為自動折扣、組合價或贈品，不需優惠碼（R10）</div>';
@@ -223,6 +229,27 @@ function detail(c){
   else h+='<div class="muted">'+esc(c.period)+' 檔期，'+esc(c.liveText||'尚未上線')+'。上線後，活動主檔「投放成效」欄位有數字就會自動顯示在這裡。</div>';
   h+='</div>';
   return h;
+}
+function submitBox(c){
+  var st=c.review.status, id=c.id;
+  if(st==='待審') return '<div class="act-box wait">⏳ 已送審 '+esc(c.review.version)+'，等主管在 LINE 核准或退回</div>';
+  if(st==='審核通過') return '';
+  var next=st==='退回'?'v'+((Number(String(c.review.version).replace(/\D/g,''))||0)+1):(c.review.version||'v1');
+  return '<div class="act-box">'+
+    (st==='退回'?'<div class="muted" style="margin-bottom:6px">主管意見：'+esc(c.review.comment||'—')+'</div>'+
+      '<textarea id="note-'+id+'" placeholder="這版改了什麼？（例：改成滿 $2,000 贈，避開 12/1–12/7）"></textarea>':'')+
+    '<button class="btn-main" id="sb-'+id+'" onclick="submitAsk(\''+id+'\',\''+next+'\',\''+st+'\')">'+(st==='退回'?'重新送審（'+next+'）':'送審（'+next+'）')+'</button>'+
+    '<span class="muted" id="sm-'+id+'" style="margin-left:8px"></span></div>';
+}
+function submitAsk(id,next,st){
+  var b=document.getElementById('sb-'+id), m=document.getElementById('sm-'+id);
+  var note=(document.getElementById('note-'+id)||{}).value||'';
+  if(st==='退回'&&!note.trim()){ m.textContent='請先寫這版改了什麼'; return; }
+  if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='確定送出 '+next+'？再按一次'; m.textContent='送出後會推給主管在 LINE 審核'; return; }
+  b.disabled=true; b.textContent='送出中…';
+  google.script.run.withSuccessHandler(function(d){ render(d); var i=d.campaigns.map(function(x){return x.id}).indexOf(id); if(i>=0) toggle(i); })
+    .withFailureHandler(function(e){ b.disabled=false; delete b.dataset.sure; b.textContent='再試一次'; m.textContent='失敗：'+e.message; })
+    .webSubmit(id,note);
 }
 function row(k,v,raw){return '<div>'+esc(k)+'</div><div>'+(raw?v:esc(v||'—'))+'</div>'}
 load(false,false);
