@@ -13,6 +13,10 @@ store_credit = 100
 # 試算時每種商品最多買幾件
 max_qty = 4
 
+# 限期販售商品採活動全期均可下單的購物組合。
+[margin.sell_until]
+X02 = 2026-12-10
+
 [coupon]
 # R12：lumi 開頭、無空格、中文或半形英數
 prefix = "lumi"

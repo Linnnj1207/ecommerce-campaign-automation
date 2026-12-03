@@ -1,0 +1,536 @@
+{
+  "name": "lumi 06 LINE 主管審核",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "line-approval",
+        "options": {}
+      },
+      "id": "c68ed99e-233d-42cd-988a-549394384039",
+      "name": "LINE Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "284288bc-2aa1-461f-b4ea-1e380b44b38a"
+    },
+    {
+      "parameters": {},
+      "id": "ae683f84-dede-4c38-aaf4-704fb45299de",
+      "name": "送出待審提案",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== 設定：只要改這裡 =====\nconst cfg = {\n  sheetId: 'YOUR_SHEET_ID',            // 活動主檔試算表 ID（網址 /d/ 和 /edit 中間那串）\n  tab: '活動主檔',\n  gid: '408783708',\n  approvers: [],          // 可以按核准/退回的人（Allen 的 userId），空的時候任何人都能按（只限測試）\n  allen: '',              // 送審卡片要推給誰（Allen 的 userId）\n  marketing: '',          // 行銷的 userId\n  designer: '',           // 設計師的 userId\n  approverName: 'Allen',\n};\nreturn $input.all().map(i => ({ json: { ...i.json, cfg } }));\n"
+      },
+      "id": "e56ead08-730f-40b7-bde7-702202e93ae9",
+      "name": "設定",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// 把 LINE webhook 事件或手動送審，整理成一筆一筆的工作\nconst cfg = $('設定').first().json.cfg;\nconst out = [];\nfor (const item of $input.all()) {\n  const body = item.json.body;\n  if (!body || !Array.isArray(body.events)) { out.push({ json: { kind: 'sendReview' } }); continue; }\n  for (const ev of body.events) {\n    const src = ev.source || {};\n    const who = src.userId || '';\n    if (ev.type === 'postback') {\n      const q = Object.fromEntries(String(ev.postback.data).split('&').map(kv => kv.split('=').map(s => decodeURIComponent(s.replace(/\\+/g, ' ')))));\n      if (cfg.approvers.length && !cfg.approvers.includes(who)) {\n        out.push({ json: { kind: 'reply', url: 'https://api.line.me/v2/bot/message/reply',\n          body: { replyToken: ev.replyToken, messages: [{ type: 'text', text: '你沒有審核權限喔。' }] } } });\n        continue;\n      }\n      out.push({ json: { kind: 'postback', action: q.a, proposal: q.p, version: q.v || '', userId: who, replyToken: ev.replyToken } });\n    } else if (ev.type === 'follow' || (ev.type === 'message' && ev.message.type === 'text' && /^(id|我的id|userid)$/i.test(ev.message.text.trim()))) {\n      let t = `你的 LINE userId：\\n${who}\\n請把它傳給 Stella 設定審核流程。`;\n      if (src.groupId) t += `\\n這個群組的 groupId：\\n${src.groupId}`;\n      out.push({ json: { kind: 'reply', url: 'https://api.line.me/v2/bot/message/reply',\n        body: { replyToken: ev.replyToken, messages: [{ type: 'text', text: t }] } } });\n    }\n  }\n}\nreturn out;\n"
+      },
+      "id": "010d9559-3dcb-41eb-8cf6-c9a4719b91cd",
+      "name": "拆解事件",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "8d7d53de-1a85-4a58-9df1-eb5ed04d9363",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "postback",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "核准退回"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "f347f970-cb81-438b-9504-690c180f0d5f",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "reply",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "直接回覆"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2dc3b1bb-4795-493b-af49-d3f03bbe75d1",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "sendReview",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "送審"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "24095aae-d12a-4a5c-9a32-37b034893908",
+      "name": "依事件分流",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        660,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('設定').first().json.cfg.sheetId }}/values/{{ encodeURIComponent($('設定').first().json.cfg.tab + '!A1:ZZ') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "fbd7e0cf-43c3-449d-8f6d-e8340a1e5553",
+      "name": "讀活動主檔（審核）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 找到活動那一列、比對送審版本、準備回寫內容與通知\nconst cfg = $('設定').first().json.cfg;\nconst ev = $('依事件分流').item.json;\nconst rows = $json.values || [];\nconst h = rows.findIndex(r => (r || []).some(c => String(c).trim() === '活動編號'));\nconst head = (rows[h] || []).map(x => String(x).trim());\nconst col = n => head.indexOf(n);\nconst letter = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };\nconst now = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');\nconst reply = text => ({ url: 'https://api.line.me/v2/bot/message/reply', body: { replyToken: ev.replyToken, messages: [{ type: 'text', text }] } });\nconst push = (to, text) => to ? [{ url: 'https://api.line.me/v2/bot/message/push', body: { to, messages: [{ type: 'text', text }] } }] : [];\n\nconst need = ['活動編號', '送審版本', '審核狀態', 'LINE 審核人', '核准版本', '審核意見'];\nconst missing = h < 0 ? need : need.filter(n => col(n) < 0);\nif (missing.length) return { json: { write: false, msgs: [reply(`活動主檔缺少欄位：${missing.join('、')}`)] } };\n\nconst r = rows.findIndex((row, i) => i > h && String((row || [])[col('活動編號')] || '').trim() === ev.proposal);\nif (r < 0) return { json: { write: false, msgs: [reply(`找不到活動 ${ev.proposal}`)] } };\nconst row = rows[r];\nconst get = n => col(n) >= 0 ? String(row[col(n)] ?? '').trim() : '';\nconst curVer = get('送審版本');\nif (ev.version && curVer !== ev.version) {\n  return { json: { write: false, msgs: [reply(`${ev.proposal} 已經更新到 ${curVer}，這張卡片是 ${ev.version}，沒有更新狀態。請看最新版本的卡片。`)] } };\n}\nif (get('審核狀態') !== '待審') {\n  return { json: { write: false, msgs: [reply(`${ev.proposal} ${curVer} 目前是「${get('審核狀態') || '空白'}」，不是待審，沒有更新。`)] } };\n}\nconst approve = ev.action === 'approve';\nconst status = approve ? '審核通過' : '退回';\nconst label = approve ? '核准' : ev.action === 'revise' ? '要修改' : '退回';\nconst set = { '審核狀態': status, 'LINE 審核人': cfg.approverName, '審核意見': `${label}（LINE ${now}）` };\nif (approve) set['核准版本'] = curVer;\nconst sheetRow = r + 1;\nconst data = Object.entries(set).map(([k, v]) => ({ range: `${cfg.tab}!${letter(col(k))}${sheetRow}`, values: [[v]] }));\nconst name = get('活動名稱') || ev.proposal;\nconst dates = [row[2], row[3]].filter(Boolean).join(' ~ ');\nconst link = `https://docs.google.com/spreadsheets/d/${cfg.sheetId}/edit#gid=${cfg.gid}&range=A${sheetRow}`;\nconst summary = [`活動名稱：${name}`, dates && `日期：${dates}`, get('對象') && `對象：${get('對象')}`,\n  get('優惠內容') && `優惠：${get('優惠內容')}`, get('投放平台') && `平台：${get('投放平台')}`, `活動主檔：${link}`].filter(Boolean).join('\\n');\nconst msgs = [\n  reply(`已記錄：${ev.proposal} ${curVer}「${name}」→ ${label}`),\n  ...push(cfg.marketing, `【審核結果】${ev.proposal} ${curVer}「${name}」\\n${label}（${status}）｜${cfg.approverName}｜${now}\\n${link}`),\n  ...(approve ? push(cfg.designer, `【最新版提案】${ev.proposal} ${curVer}\\n${summary}`) : []),\n];\nreturn { json: { write: true, batch: { valueInputOption: 'USER_ENTERED', data }, msgs } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "bb57f5ed-d380-47b3-87ce-2b7cc9a8d062",
+      "name": "比對並準備回寫",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8b196818-feb0-4316-88d7-12c7aba38a07",
+              "leftValue": "={{ $json.write }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4036eca0-a91e-4fdf-acab-4ee3e73fc820",
+      "name": "需要回寫？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('設定').first().json.cfg.sheetId }}/values:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.batch) }}",
+        "options": {}
+      },
+      "id": "01ed5c1b-ef76-43c0-8821-46839c4dc126",
+      "name": "回寫活動主檔",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        -80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 把要送的 LINE 訊息一則一則拆開\nconst out = [];\nfor (let i = 0; i < $input.all().length; i++) {\n  const src = $('比對並準備回寫').itemMatching(i).json;\n  for (const m of src.msgs || []) out.push({ json: m });\n}\nreturn out;\n"
+      },
+      "id": "9ccd8dbc-594a-4faa-851e-98b321b34706",
+      "name": "展開通知",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('設定').first().json.cfg.sheetId }}/values/{{ encodeURIComponent($('設定').first().json.cfg.tab + '!A1:ZZ') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "dfce17f4-bc1e-4eee-b13a-29e0e6cab824",
+      "name": "讀活動主檔（送審）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        300
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 把「待審」的活動做成有按鈕的卡片，推給 Allen\nconst cfg = $('設定').first().json.cfg;\nconst rows = $json.values || [];\nconst h = rows.findIndex(r => (r || []).some(c => String(c).trim() === '活動編號'));\nconst head = (rows[h] || []).map(x => String(x).trim());\nconst col = n => head.indexOf(n);\nconst out = [];\nrows.forEach((row, i) => {\n  if (h < 0 || i <= h || !row) return;\n  const get = n => col(n) >= 0 ? String(row[col(n)] ?? '').trim() : '';\n  if (get('審核狀態') !== '待審' || !get('活動編號')) return;\n  const p = get('活動編號'), v = get('送審版本');\n  const dates = [row[2], row[3]].filter(Boolean).join(' ~ ');\n  const lines = [dates && `日期：${dates}`, get('對象') && `對象：${get('對象')}`, get('優惠內容') && `優惠：${get('優惠內容')}`,\n    get('投放平台') && `平台：${get('投放平台')}`, row[7] && `最慘毛利：${row[7]}`]\n    .filter(Boolean).map(text => ({ type: 'text', text, wrap: true, size: 'sm' }));\n  const btn = (label, a, style) => ({ type: 'button', style, height: 'sm',\n    action: { type: 'postback', label, data: `a=${a}&p=${encodeURIComponent(p)}&v=${encodeURIComponent(v)}`, displayText: `${label} ${p} ${v}` } });\n  const link = `https://docs.google.com/spreadsheets/d/${cfg.sheetId}/edit#gid=${cfg.gid}&range=A${i + 1}`;\n  out.push({ json: { url: 'https://api.line.me/v2/bot/message/push', body: { to: cfg.allen, messages: [{\n    type: 'flex', altText: `待審提案 ${p} ${v}：${get('活動名稱')}`,\n    contents: { type: 'bubble',\n      body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [\n        { type: 'text', text: `待審 ${p} ${v}`, size: 'xs', color: '#888888' },\n        { type: 'text', text: get('活動名稱') || p, weight: 'bold', size: 'lg', wrap: true },\n        ...lines,\n        { type: 'button', style: 'link', height: 'sm', action: { type: 'uri', label: '打開活動主檔', uri: link } },\n      ] },\n      footer: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [\n        btn('核准', 'approve', 'primary'), btn('要修改', 'revise', 'secondary'), btn('退回', 'reject', 'secondary') ] } } }] } } });\n});\nif (!out.length) return [{ json: { skip: true } }];\nreturn out;\n"
+      },
+      "id": "4b5c89f8-2379-4a4e-8d8d-4d8fe281d575",
+      "name": "做成審核卡片",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "72f3e09a-3ef2-4c46-a48c-9f501635757d",
+              "leftValue": "={{ $json.url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "45f1686d-8864-481c-8e3f-2ea72bf297f1",
+      "name": "有訊息要送？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "5e6d6c85-065d-4919-91cb-8622c24b5c10",
+      "name": "LINE 送出",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2000,
+        150
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pW35AeLC2GIhMLb7",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## ② LINE 主管審核\n1. 先改「設定」節點：試算表 ID、各角色 userId\n2. Google 節點選 Google Sheets OAuth2 憑證；「LINE 送出」選 Header Auth 憑證（Name: Authorization，Value: Bearer + 空格 + Channel access token）\n3. 啟用流程後，LINE webhook 網址：\nhttps://<你的 ngrok 網域>/webhook/line-approval\n4. 組員加官方帳號好友（或傳「id」）就會收到自己的 userId\n5. 按「送出待審提案」把審核狀態=待審 的活動推給 Allen",
+        "height": 300,
+        "width": 420
+      },
+      "id": "76c2df1a-72b5-4129-8e91-70a57286811a",
+      "name": "說明",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -360
+      ]
+    }
+  ],
+  "connections": {
+    "LINE Webhook": {
+      "main": [
+        [
+          {
+            "node": "設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "送出待審提案": {
+      "main": [
+        [
+          {
+            "node": "設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "設定": {
+      "main": [
+        [
+          {
+            "node": "拆解事件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "拆解事件": {
+      "main": [
+        [
+          {
+            "node": "依事件分流",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "依事件分流": {
+      "main": [
+        [
+          {
+            "node": "讀活動主檔（審核）",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LINE 送出",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "讀活動主檔（送審）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀活動主檔（審核）": {
+      "main": [
+        [
+          {
+            "node": "比對並準備回寫",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "比對並準備回寫": {
+      "main": [
+        [
+          {
+            "node": "需要回寫？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "需要回寫？": {
+      "main": [
+        [
+          {
+            "node": "回寫活動主檔",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "展開通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "回寫活動主檔": {
+      "main": [
+        [
+          {
+            "node": "展開通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "展開通知": {
+      "main": [
+        [
+          {
+            "node": "LINE 送出",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀活動主檔（送審）": {
+      "main": [
+        [
+          {
+            "node": "做成審核卡片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "做成審核卡片": {
+      "main": [
+        [
+          {
+            "node": "有訊息要送？",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "有訊息要送？": {
+      "main": [
+        [
+          {
+            "node": "LINE 送出",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Taipei"
+  }
+}

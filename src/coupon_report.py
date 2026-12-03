@@ -51,7 +51,7 @@ def build(month: str) -> tuple[pd.DataFrame, pd.DataFrame]:
         is_koc = info is not None and info["優惠類型"] == "KOC 碼"
         revenue = done["實付金額"].sum()
         cost = done["商品成本"].sum()
-        commission = round(revenue * rate) if is_koc else 0
+        commission = round(revenue * rate, 2) if is_koc else 0
         gross = revenue - cost
         rows.append({
             "優惠碼": code,
