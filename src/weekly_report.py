@@ -66,6 +66,7 @@ def main():
 
     # ---------- 1. 整體（R27）----------
     ow, op_, on = overall(W[~W.is_friend]), overall(P[~P.is_friend]), overall(N[~N.is_friend])
+    aw, ap_ = overall(W), overall(P)
     overall_df = pd.DataFrame([
         ["花費", ow["spend"], op_["spend"], pct(ow["spend"], op_["spend"])],
         ["購買數", ow["purchases"], op_["purchases"], pct(ow["purchases"], op_["purchases"])],
@@ -78,6 +79,13 @@ def main():
            lambda v: round(v, 2), lambda v: f"{v:.2%}"]
     for col in overall_df.columns[1:3]:
         overall_df[col] = [f(v) for f, v in zip(fmt, overall_df[col])]
+
+    overall_df = pd.concat([pd.DataFrame([
+        ["全平台花費（未稅，含好友）", round(aw["spend"]), round(ap_["spend"]), pct(aw["spend"], ap_["spend"])],
+        ["全平台回報購買數（含好友廣告回報）", int(aw["purchases"]), int(ap_["purchases"]), pct(aw["purchases"], ap_["purchases"])],
+        ["全平台回報購買金額", round(aw["revenue"]), round(ap_["revenue"]), pct(aw["revenue"], ap_["revenue"])],
+        ["全平台點擊率 CTR", f"{aw['ctr']:.2%}", f"{ap_['ctr']:.2%}", pct(aw["ctr"], ap_["ctr"])],
+    ], columns=overall_df.columns), overall_df.assign(指標="導購 " + overall_df["指標"])], ignore_index=True)
 
     fw, fp = W[W.is_friend], P[P.is_friend]
     friend_line = (f"加好友廣告另計（R35）：花費 {fmt_money(fw.spend.sum())}、好友加入 {fw.friends.sum():.0f} 人、"
@@ -128,28 +136,35 @@ def main():
     pick_pause = list(pauses["key"].head(1 if budget > 1 else 0))
     pick_scale = list(scales["key"].head(budget - len(pick_pause)))
 
+    pause_floor = rules["pause_roas"]
+    watch_spend = rules["watch_spend"]
+    review = (f"下週若 ROAS < {pause_floor:g}，列暫停候選。若 CPA 低於導購整體、"
+              f"ROAS 高於導購整體且購買 ≥ {rules['scale_min_purchases']} 筆，列加碼候選。")
+    retest = (f"完成改版並驗證購買追蹤後，以小額重測。花費達 {fmt_money(watch_spend)} 仍無購買，"
+              f"停止測試並查追蹤。達到同一花費門檻且已有購買時，ROAS 達 {pause_floor:g} 才維持測試預算，低於門檻則停止。")
+
     def action(r):
         cpa = fmt_money(r.cpa) if r.cpa == r.cpa else "—"
         if r.標籤 == "看好友數":
-            return "維持", f"看好友加入數：{r.friends:.0f} 人，每人 {fmt_money(r.spend / max(r.friends, 1))}；不以購買判斷（R35）"
+            return "維持", f"看好友加入數：{r.friends:.0f} 人，每人 {fmt_money(r.spend / max(r.friends, 1))}。下週若好友加入數下降且每位好友成本上升，先檢查受眾及加好友流程，再決定是否減量（R35）。"
         if r.標籤 == "需觀察":
             extra = f"；有 {r.checkout:.0f} 次開始結帳卻 0 購買，先檢查追蹤設定與優惠碼" if r.checkout > 0 else ""
-            return "需觀察", f"新投放，花費 {fmt_money(r.spend)} 仍 0 購買，列需觀察，不代表素材有問題（R31）{extra}"
+            return "需觀察", f"新投放，花費 {fmt_money(r.spend)} 仍 0 購買，列需觀察，不代表素材有問題（R31）{extra}。確認追蹤後，下一次檢視若仍無購買，先暫停測試。若已有購買，改依導購門檻評估。"
         if r.標籤 == "新投放":
-            return "新投放", f"新投放，不與上週比較（R30）；本週購買 {r.purchases:.0f}、ROAS {r.roas:.2f}"
+            return "新投放", f"新投放，不與上週比較（R30）；本週購買 {r.purchases:.0f}、ROAS {r.roas:.2f}。若花費達 {fmt_money(watch_spend)} 仍無購買，列需觀察。{review}"
         if r.標籤 == "符合加碼":
             basis = (f"CPA {cpa} 低於整體 {fmt_money(avg_cpa)}、ROAS {r.roas:.2f} 高於整體 {avg_roas:.2f}、"
                      f"購買 {r.purchases:.0f} 筆 ≥ {rules['scale_min_purchases']}")
             if r.key in pick_scale:
                 return "加碼", (f"{basis}。預算 +{rules['scale_pct']}，至少觀察 {rules['scale_observe_hours']} 小時；"
                               f"之後若連續兩天 CPA 高於整體平均，回到原預算（R32、R33）")
-            return "維持（排下週加碼）", f"{basis}；受每週調整上限 {budget} 支限制，本週先維持（R34）"
+            return "維持（排下週加碼）", f"{basis}；受每週調整上限 {budget} 支限制，本週先維持（R34）。下週重新評估，仍符合加碼條件且有調整名額才加碼。{review}"
         if r.標籤 == "暫停候選":
             if r.key in pick_pause:
                 return "暫停", (f"ROAS {r.roas:.2f} < {rules['pause_roas']:.0f}，花費 {fmt_money(r.spend)} 只帶來 "
-                              f"{r.purchases:.0f} 筆購買，為本週最浪費的一支；改版素材後再重新測試")
-            return "維持（排下週暫停）", f"ROAS {r.roas:.2f} < {rules['pause_roas']:.0f}；受每週調整上限限制，下週再處理"
-        return "維持", f"CPA {cpa}、ROAS {r.roas:.2f}，未達加碼或暫停條件"
+                              f"{r.purchases:.0f} 筆購買，為本週最浪費的一支；{retest}")
+            return "維持（排下週暫停）", f"ROAS {r.roas:.2f} < {rules['pause_roas']:.0f}；受每週調整上限限制，下週若仍低於門檻且有調整名額，再暫停。若達門檻，維持並重新評估。"
+        return "維持", f"CPA {cpa}、ROAS {r.roas:.2f}，未達加碼或暫停條件。{review}"
 
     cur[["建議", "數據依據與條件"]] = cur.apply(lambda r: pd.Series(action(r)), axis=1)
     order = {"暫停": 0, "加碼": 1, "需觀察": 2, "新投放": 3, "維持（排下週加碼）": 4, "維持（排下週暫停）": 5, "維持": 6}
@@ -176,10 +191,14 @@ def main():
     lines = [
         f"【lumi 投廣週報】{w0:%m/%d}–{w1:%m/%d}（比較 {p0:%m/%d}–{p1:%m/%d}）",
         "",
-        f"■ 整體（導購廣告）花費 {fmt_money(ow['spend'])}（{pct(ow['spend'], op_['spend'])}）、"
+        f"■ 全平台花費（未稅，含好友）{fmt_money(aw['spend'])}（{pct(aw['spend'], ap_['spend'])}）、"
+        f"平台回報購買 {aw['purchases']:.0f} 筆（{pct(aw['purchases'], ap_['purchases'])}）、"
+        f"CTR {aw['ctr']:.2%}（{(aw['ctr'] - ap_['ctr']) * 100:+.2f} 個百分點）",
+        f"■ 導購基準花費 {fmt_money(ow['spend'])}（{pct(ow['spend'], op_['spend'])}）、"
         f"購買 {ow['purchases']:.0f} 筆（{pct(ow['purchases'], op_['purchases'])}）、"
         f"CPA {fmt_money(ow['cpa'])}（{pct(ow['cpa'], op_['cpa'])}）、"
-        f"ROAS {ow['roas']:.2f}（{pct(ow['roas'], op_['roas'])}）、CTR {ow['ctr']:.2%}",
+        f"ROAS {ow['roas']:.2f}（{pct(ow['roas'], op_['roas'])}）、"
+        f"CTR {ow['ctr']:.2%}（{(ow['ctr'] - op_['ctr']) * 100:+.2f} 個百分點）",
     ]
     if friend_line:
         lines.append("■ " + friend_line)
@@ -216,18 +235,21 @@ def main():
             out["CTR"] = (out["CTR"] * 100).round(2).astype(str) + "%"
         return out
 
+    cur.loc[cur["platform"] != "A 社群", ["page_views", "add_to_cart", "checkout"]] = float("nan")
+    new_ads = cur[cur["標籤"].isin(["新投放", "需觀察"])]
     detail_cols = ["platform", "ad", "標籤", "建議", "數據依據與條件", "spend", "purchases", "revenue", "cpa", "roas",
                    "ctr", "上週花費", "上週 CPA", "上週 ROAS", "impressions", "clicks", "page_views",
                    "add_to_cart", "checkout", "friends", "days"]
-    reco = cur[cur["建議"] != "維持"][["platform", "ad", "建議", "數據依據與條件"]]
+    reco = cur[["platform", "ad", "建議", "數據依據與條件"]]
     partial = summarize(N[~N.is_friend], ["platform"])
     notes = pd.DataFrame({"說明": [
         f"報告週期 {w0:%Y-%m-%d}～{w1:%Y-%m-%d}，比較 {p0:%Y-%m-%d}～{p1:%Y-%m-%d}；出報告日 {today:%Y-%m-%d}",
         "欄位依 config/platforms.toml 對照；平台 B「轉換」視為購買；平台 E 花費含 5% 營業稅，已 ÷1.05 還原",
-        "整體平均不含加好友廣告（R35，假設）",
+        "全平台總花費含加好友廣告。CPA、ROAS 與加碼門檻採導購廣告口徑（R35）",
         f"加碼：CPA < 整體、ROAS > 整體、購買 ≥ {rules['scale_min_purchases']}（R32）",
         f"需觀察：新素材花費 ≥ ${rules['watch_spend']:,} 且 0 購買（R31）",
         f"暫停候選：ROAS < {rules['pause_roas']}（假設）；每週加碼＋暫停合計 ≤ {budget} 支（R34，假設）",
+        "暫停重測與好友成本的複查條件為本方案建議，需行銷審閱。",
         "購買數與購買金額為各平台後台自行回報（R29）",
         *(["資料品質：" + s for s in status_issue]),
         *(["上週有投、本週停止：" + "、".join(ended)] if ended else []),

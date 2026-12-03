@@ -88,25 +88,24 @@ def main():
         stacked = worst_case(rule, autos, p["開始日"], p["結束日"], stack=True, **kw)
         alone = worst_case(rule, autos, p["開始日"], p["結束日"], stack=False, **kw)
 
+        reason = None
         if alone["毛利率"] is None or stacked["毛利率"] is None:
-            skipped.append({"提案": p["提案編號"], "活動": p["活動名稱"],
-                            "原因": "試算範圍內沒有符合優惠門檻的購物籃，請確認活動門檻與試算件數"})
+            reason = "沒有符合使用門檻的試算購物籃，請確認門檻與適用商品"
+        elif alone["毛利率"] < mr["red"]:
+            reason = f"即使不併用，試算毛利率仍為 {alone['毛利率']:.2%}，請退回提案"
+        elif unparsed:
+            reason = "重疊自動折扣無法解析，請確認後重新產碼：" + "、".join(unparsed)
+        if reason:
+            skipped.append({"提案": p["提案編號"], "活動": p["活動名稱"], "原因": reason})
             continue
 
-        if unparsed:
-            decision, why = "不可", "有重疊的自動折扣無法解析，確認規則前不可併用"
-        elif not autos:
+        if not autos:
             decision, why = "可", "活動期間沒有自動折扣，不會疊加"
         elif stacked["毛利率"] >= mr["green"]:
             decision, why = "可", f"併用最慘仍有 {stacked['毛利率']:.0%} ≥ {mr['green']:.0%}"
         else:
             decision, why = "不可", f"併用最慘只剩 {stacked['毛利率']:.0%} < {mr['green']:.0%}，設為不可併用"
-        light = "紅燈" if alone["毛利率"] < mr["red"] else ("黃燈" if alone["毛利率"] < mr["green"] else "綠燈")
-        if light == "紅燈":
-            note.append("即使不併用仍會賠錢，建議退回提案")
-        if unparsed:
-            note.append("以下自動折扣無法解析，未納入試算：" + "、".join(unparsed))
-
+        light = "黃燈" if alone["毛利率"] < mr["green"] else "綠燈"
         used_now.add(code)
         codes.append({
             "優惠碼": code, "提案": p["提案編號"], "活動": p["活動名稱"], "類型": p["優惠類型"],
@@ -115,12 +114,12 @@ def main():
             "每碼可用次數": limits["uses_per_code"], "每會員限用次數": limits["uses_per_member"],
             "可否與自動折扣併用": decision, "判斷依據": why,
             "期間重疊的自動折扣": "、".join(sorted({a["名稱"] for a in autos})) or "無",
-            "併用最慘毛利率": stacked["毛利率"], "併用最慘情境": stacked["說明"],
-            "不併用最慘毛利率": alone["毛利率"], "不併用燈號": light,
+            "併用最慘毛利率": round(stacked["毛利率"], 3), "併用最慘情境": stacked["說明"],
+            "不併用最慘毛利率": round(alone["毛利率"], 3), "不併用燈號": light,
             "備註": "；".join(note),
         })
 
-    codes_df = pd.DataFrame(codes)
+    codes_df = pd.DataFrame(codes) if codes else pd.DataFrame(columns=["優惠碼", "提案"])
     skipped_df = pd.DataFrame(skipped, columns=["提案", "活動", "原因"])
 
     # ---- 輸出 ----

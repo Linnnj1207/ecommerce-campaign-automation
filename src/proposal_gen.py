@@ -124,6 +124,7 @@ def build_prompt(ctx: dict, rules: dict, platforms: list[str]) -> str:
 - 下月已排定的優惠會和新提案疊加：盡量錯開時段，或在發想依據中說明如何搭配。
 - 「已退回不得再提」的內容不可再提出相同或換湯不換藥的優惠。
 - 毛利不能賠錢；最怕多個優惠疊加。折扣力道要保守（系統會再算最慘疊加毛利，紅燈會退回給你改）。
+- 購買組合中的限期商品必須在活動全期可下單，確認商品備註的截止日。
 - 上月每單 2 件以下占多數，可思考如何拉高件數或客單價。
 
 ## 規則
@@ -423,6 +424,12 @@ def evaluate(props: list[dict], ctx: dict, rules: dict, platforms: list[str]) ->
                 and r["threshold"] == rule["rule"]["threshold"] for r in returned):
             err.append("與已退回的優惠內容相同，不得再提（R05）")
 
+        sell_until = mr.get("sell_until", {})
+        expired = {sku for sku, last_day in sell_until.items()
+                   if end is not None and end > pd.Timestamp(last_day)}
+        if rule and rule["kind"] == "bundle" and set(rule["bundle"]) & expired:
+            err.append("組合價品項無法在活動全期下單")
+
         baskets = []
         combos = p.get("購買組合") or []
         if len(combos) != 3:
@@ -432,6 +439,8 @@ def evaluate(props: list[dict], ctx: dict, rules: dict, platforms: list[str]) ->
             if not items or {s for s, _ in items} - sellable or any(not 1 <= q <= 10 for _, q in items):
                 err.append(f"購買組合「{c.get('名稱')}」品號不存在或數量不合理")
                 items = None
+            elif {s for s, _ in items} & expired:
+                err.append(f"購買組合「{c.get('名稱')}」含活動期間停售的商品")
             baskets.append(items)
 
         if err or start is None:
@@ -452,7 +461,7 @@ def evaluate(props: list[dict], ctx: dict, rules: dict, platforms: list[str]) ->
             combo_out.append(dict(名稱=c.get("名稱", ""), 內容=pricer.name(items), alone=alone, worst=w))
 
         # 最慘情境除了 3 個組合，也掃單品 1～N 件與組合價本身（R06）
-        scan = [b for b in baskets if b] + [[(s, q)] for s in sellable for q in range(1, mr["max_qty"] + 1)]
+        scan = [b for b in baskets if b] + [[(s, q)] for s in sorted(sellable - expired) for q in range(1, mr["max_qty"] + 1)]
         if rule["kind"] == "bundle":
             scan += [list({s: q * k for s, q in rule["bundle"].items()}.items()) for k in (1, 2)]
         stacked = worst_for(pricer, scan, rule, start, end, autos, codes, credit, stack=True)
