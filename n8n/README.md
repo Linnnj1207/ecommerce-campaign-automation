@@ -4,6 +4,7 @@
 
 | 檔案 | 工作流 | 執行內容 |
 | --- | --- | --- |
+| `00-master.json` | lumi 00 驗收五大流程 | 提案 → 審核檢查 → 優惠碼 → 碼成效 → 文案與短影音 → 週報 → 更新本機儀表板與彙整 |
 | `01-proposal.json` | lumi 01 | 用保存的 AI 回應重算 12 月提案 |
 | `02-coupon-report.json` | lumi 02 | 產出 10 月優惠碼成效 |
 | `03-ads-report.json` | lumi 03 | 產出 11/16–11/22 投放週報 |
@@ -15,10 +16,14 @@
 
 工作流 04 是展示流程。它從本機 CSV 讀取示範審核結果，並依保存的圖片和已確認腳本產出素材。
 
+## 執行驗收總控
+
+在 n8n 開啟「lumi 00 驗收五大流程」，按 **Execute workflow**。審核節點讀取案例 CSV 的既有核准結果，零筆核准時停在審核分支。短影音使用已確認的腳本。最後將週報及優惠規劃彙整到 `outputs/儀表板資料.json`，並更新 `outputs/展示首頁.html`。Google 試算表儀表板依下方的 Apps Script 設定更新。
+
 ## 匯入到其他本機 n8n
 
 1. 從專案資料夾執行 `python src/n8n_jobs.py`。先在執行環境設定一組隨機 `LUMI_JOB_TOKEN`（至少 24 字元）。
-2. 匯入 01–04：HTTP Request 節點選 Header Auth 憑證，名稱填 `X-Lumi-Job-Token`，值與 Python 執行環境的權杖相同。結果寫到 `outputs/`。
+2. 匯入 00–04：HTTP Request 節點選 Header Auth 憑證，名稱填 `X-Lumi-Job-Token`，值與 Python 執行環境的權杖相同。結果寫到 `outputs/`。
 3. 05、06 的 `YOUR_SHEET_ID` 改成你的 Google 活動主檔 ID（網址 `/d/` 與 `/edit` 中間那串），並選「Google Sheets OAuth2」憑證。
 
 ## LINE 主管審核（lumi 06）
