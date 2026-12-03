@@ -180,7 +180,6 @@ function render(d){
 /* 目錄：依頁面上的各區標題自動產生，點了平滑捲動；捲動時標亮目前所在區 */
 var TOC_NAMES=[[/主管重點/,'重點'],[/每檔活動/,'每檔活動'],[/本月優惠碼/,'優惠碼'],[/風險/,'風險燈號'],[/投廣週報/,'週報與建議'],[/加碼追蹤/,'加碼追蹤'],
   [/優惠碼成效/,'10 月碼成效'],[/什麼真的有賺/,'素材排行'],[/哪種活動/,'活動排行'],[/圖表/,'圖表']];
-var TOC_OBS=null;
 function buildToc(){
   var nav=document.getElementById('toc'), hs=[].slice.call(document.querySelectorAll('#app h2')), links=[];
   hs.forEach(function(h,i){
@@ -191,15 +190,17 @@ function buildToc(){
   });
   nav.innerHTML=links.join('');
   nav.querySelectorAll('a').forEach(function(a){ a.onclick=function(e){ e.preventDefault(); document.getElementById('sec-'+a.dataset.i).scrollIntoView({behavior:'smooth',block:'start'}); }; });
-  if(TOC_OBS) TOC_OBS.disconnect();
-  if('IntersectionObserver' in window){
-    TOC_OBS=new IntersectionObserver(function(ents){
-      ents.forEach(function(en){ if(en.isIntersecting){ nav.querySelectorAll('a').forEach(function(a){a.classList.toggle('on',a.dataset.i===en.target.id.slice(4))}); } });
-    },{rootMargin:'-15% 0px -70% 0px'});
-    hs.forEach(function(h){TOC_OBS.observe(h)});
-  }
+  tocSpy();
 }
-window.addEventListener('scroll',function(){ var b=document.getElementById('totop'); if(b) b.classList.toggle('show',window.scrollY>600); });
+function tocSpy(){
+  var nav=document.getElementById('toc'); if(!nav) return;
+  var hs=[].slice.call(document.querySelectorAll('#app h2')); if(!hs.length) return;
+  var line=window.innerHeight*0.3, cur=hs[0];
+  hs.forEach(function(h){ if(h.getBoundingClientRect().top<=line) cur=h; });
+  if(window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-4) cur=hs[hs.length-1];
+  nav.querySelectorAll('a').forEach(function(a){ a.classList.toggle('on','sec-'+a.dataset.i===cur.id); });
+}
+window.addEventListener('scroll',function(){ var b=document.getElementById('totop'); if(b) b.classList.toggle('show',window.scrollY>600); tocSpy(); },{passive:true});
 function kpi(l,v,diff,lowerBetter){
   var cls=''; if(diff&&lowerBetter!==null){var neg=String(diff).trim().charAt(0)==='-'; cls=(neg!==!!lowerBetter)?'down':'up';}
   return '<div class="kpi"><div class="l">'+esc(l)+'</div><div class="v">'+esc(v)+'</div>'+(diff?'<div class="d '+cls+'">vs 前一週 '+esc(diff)+'</div>':'')+'</div>';
