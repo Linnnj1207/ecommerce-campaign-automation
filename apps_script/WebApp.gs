@@ -69,6 +69,7 @@ function webGetData(noCache, refresh) {
   var month = webMonth_(master);
   var gh = webGithub_(month, noCache);
   var week = webReadWeek_(ss);
+  var edits = webReadEdits_(ss);
 
   var campaigns = master.map(function (r) {
     var id = String(r['活動編號']);
@@ -128,7 +129,7 @@ function webGetData(noCache, refresh) {
         status: r['素材狀態'] || '', release: r['製作放行'] || '',
         square: files['方圖'] || '', story: files['直圖'] || '',
         needVideo: needVideo, video: files['短影音_有聲'] || files['短影音'] || '',
-        script: script, copy: gh.copy[id] || []
+        script: webMergeScript_(script, edits.scripts[id], r), copy: webMergeCopy_(id, gh.copy[id] || [], edits.copy, r)
       },
       // ⑤ 上線與成效（R27–R29）
       live: live, liveText: liveText,
@@ -321,6 +322,133 @@ function webCoupons_(ss, campaigns) {
                 perMember: c.coupon.perMember, stack: c.coupon.stack, checks: checks });
   });
   return { paste: codes.join(','), rows: rows };
+}
+
+/* ---------------- 人做決定：改短影音腳本、改文案（R20–R25） ---------------- */
+
+var WEB_SCRIPT_TAB = '腳本修改紀錄';
+var WEB_COPY_TAB = '文案修改紀錄';
+var WEB_SHORT_ITEMS = ['標題', '標語']; // 太短放不下碼的項目（同 creative_gen.py 的 SHORT_ITEMS）
+
+/** 腳本：試算表有修改紀錄就用它（標註來源與版本），否則用 GitHub 的 AI 初稿 */
+function webMergeScript_(gh, ed, r) {
+  var ver = String(r['核准版本'] || r['送審版本'] || '').trim();
+  if (ed) {
+    return { status: ed.status, rows: ed.rows, url: gh ? gh.url : '', source: '試算表', time: ed.time,
+             note: ed.note, stale: !!(ed.version && ver && ed.version !== ver), editedVersion: ed.version };
+  }
+  if (gh) { gh.source = 'AI 初稿（GitHub）'; return gh; }
+  return null;
+}
+
+/** 文案：逐則用試算表最新修改蓋過 AI 初稿；試算表有、初稿沒有的也列出 */
+function webMergeCopy_(id, list, edits, r) {
+  var ver = String(r['核准版本'] || r['送審版本'] || '').trim(), seen = {};
+  var out = list.map(function (x) {
+    var e = edits[id + '|' + x.platform + '|' + x.item];
+    seen[x.platform + '|' + x.item] = 1;
+    return e ? { platform: x.platform, item: x.item, text: e.text, edited: e.time, stale: !!(e.version && ver && e.version !== ver), ai: x.text }
+             : { platform: x.platform, item: x.item, text: x.text };
+  });
+  Object.keys(edits).forEach(function (k) {
+    var e = edits[k];
+    if (k.indexOf(id + '|') === 0 && !seen[e.platform + '|' + e.item]) out.push({ platform: e.platform, item: e.item, text: e.text, edited: e.time });
+  });
+  return out;
+}
+
+function webTab_(ss, name, head) {
+  var sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.appendRow(head);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, head.length).setFontWeight('bold').setBackground('#f3ece8');
+  }
+  return sh;
+}
+
+/** 讀修改紀錄：同一個 key 以最後一筆為準 */
+function webReadEdits_(ss) {
+  var out = { scripts: {}, copy: {} };
+  var a = ss.getSheetByName(WEB_SCRIPT_TAB);
+  if (a && a.getLastRow() > 1) a.getRange(2, 1, a.getLastRow() - 1, 7).getDisplayValues().forEach(function (r) {
+    var rows = []; try { rows = JSON.parse(r[4]); } catch (e) {}
+    out.scripts[r[1]] = { time: r[0], version: r[2], status: r[3], rows: rows, note: r[5], by: r[6] };
+  });
+  var b = ss.getSheetByName(WEB_COPY_TAB);
+  if (b && b.getLastRow() > 1) b.getRange(2, 1, b.getLastRow() - 1, 7).getDisplayValues().forEach(function (r) {
+    out.copy[r[1] + '|' + r[3] + '|' + r[4]] = { time: r[0], version: r[2], platform: r[3], item: r[4], text: r[5], by: r[6] };
+  });
+  return out;
+}
+
+function webFindCampaign_(ss, id) {
+  var m = webReadMaster_(ss).filter(function (r) { return String(r['活動編號']) === id; })[0];
+  if (!m) throw new Error('活動主檔找不到 ' + id);
+  if (m['審核狀態'] !== '審核通過') throw new Error(id + ' 還沒審核通過，不能改文案或腳本（R08）');
+  return { code: String(m['優惠碼'] || '').trim(), version: String(m['核准版本'] || m['送審版本'] || '').trim() };
+}
+
+function webSecs_(t) {
+  var m = String(t || '').match(/(\d+(?:\.\d+)?)\s*[–\-~～]\s*(\d+(?:\.\d+)?)/);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
+/**
+ * 網頁儲存短影音腳本。confirm＝true 時檢查 R24（15–30 秒）、R22（字幕要出現優惠碼），通過才標「已確認」。
+ * rows：[{sec, scene, voice, caption}]
+ */
+function webSaveScript(id, rows, confirm, note) {
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(10000)) throw new Error('有人正在儲存，請稍後再試');
+  try {
+    var ss = SpreadsheetApp.getActive();
+    var c = webFindCampaign_(ss, id);
+    rows = (rows || []).map(function (x) {
+      return { sec: String(x.sec || '').trim(), scene: String(x.scene || '').trim(), voice: String(x.voice || '').trim(), caption: String(x.caption || '').trim() };
+    }).filter(function (x) { return x.sec || x.scene || x.voice || x.caption; });
+    if (!rows.length) throw new Error('腳本是空的');
+    var bad = rows.filter(function (x) { return !webSecs_(x.sec); });
+    if (bad.length) throw new Error('秒數格式要像「0–3」：' + bad.map(function (x) { return x.sec || '（空白）'; }).join('、'));
+    if (confirm) {
+      var end = Math.max.apply(null, rows.map(function (x) { return webSecs_(x.sec)[1]; }));
+      if (end < 15 || end > 30) throw new Error('腳本總長 ' + end + ' 秒，需要 15–30 秒（R24）');
+      if (c.code && !rows.some(function (x) { return x.caption.indexOf(c.code) >= 0; })) {
+        throw new Error('短影音字幕沒有出現優惠碼「' + c.code + '」，碼要清楚出現在畫面上（R22）');
+      }
+    }
+    webTab_(ss, WEB_SCRIPT_TAB, ['時間', '活動編號', '提案版本', '狀態', '分鏡（JSON）', '說明', '操作者'])
+      .appendRow([Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm'), id, c.version,
+                  confirm ? '已確認' : '待確認', JSON.stringify(rows), String(note || '').trim(), Session.getActiveUser().getEmail() || '']);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return webGetData(false, false);
+}
+
+/** 網頁儲存一則文案。需要碼的活動，除了搜尋標題、橫幅標語之外都要寫出碼（R22）。 */
+function webSaveCopy(id, platform, item, text) {
+  text = String(text || '').trim();
+  if (!text) throw new Error('文案是空的');
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(10000)) throw new Error('有人正在儲存，請稍後再試');
+  try {
+    var ss = SpreadsheetApp.getActive();
+    var c = webFindCampaign_(ss, id);
+    var short = WEB_SHORT_ITEMS.some(function (k) { return String(item).indexOf(k) >= 0; });
+    if (c.code && !short && text.indexOf(c.code) < 0) {
+      throw new Error(platform + '「' + item + '」沒有寫出優惠碼「' + c.code + '」（R22）');
+    }
+    webTab_(ss, WEB_COPY_TAB, ['時間', '活動編號', '提案版本', '平台', '項目', '內容', '操作者'])
+      .appendRow([Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm'), id, c.version, platform, item, text,
+                  Session.getActiveUser().getEmail() || '']);
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return webGetData(false, false);
 }
 
 /* ---------------- 試算表 ---------------- */

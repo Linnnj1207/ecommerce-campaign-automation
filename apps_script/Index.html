@@ -66,6 +66,7 @@
   .dm{font-size:11.5px;margin-top:3px}
   .paste{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#faf8f6;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
   .paste code{font-size:16px;font-weight:700;letter-spacing:.5px;word-break:break-all;flex:1}
+  .ta{width:100%;min-height:54px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;font-size:12.5px}
   #loading{padding:80px;text-align:center;color:var(--mute)}
   @media(max-width:860px){.camp-head{grid-template-columns:1fr}.chev{display:none}.steps{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.act{grid-template-columns:1fr}}
 </style>
@@ -112,7 +113,7 @@ function steps(c){
 }
 
 function render(d){
-  DATA=d; DK=[];
+  DATA=d; DK=[]; CP=[];
   document.getElementById('sub').textContent='讀取時間 '+d.updated+'｜以「今天＝'+d.today+'」計算｜'+d.month+' 活動';
   var h='';
   if(d.ghError) h+='<div class="err">'+esc(d.ghError)+'（狀態仍以活動主檔為準）</div>';
@@ -267,14 +268,10 @@ function detail(c){
        (cr.story?'<figure><a href="'+esc(cr.story)+'"><img src="'+esc(cr.story)+'" loading="lazy"></a>限動直圖 9:16</figure>':'<figure class="muted">○ 直圖未產出</figure>')+
        (cr.needVideo?(cr.video?'<figure><video src="'+esc(cr.video)+'" controls preload="metadata" playsinline></video>短影音（9:16）</figure>':'<figure class="muted">○ 短影音未產出</figure>'):'')+
        '</div>';
-    if(cr.needVideo&&cr.script){
-      h+='<h3 style="margin-top:16px">短影音腳本 <span class="tag">'+esc(cr.script.status||'')+'</span> <a style="font-size:12px;font-weight:400" href="'+esc(cr.script.url)+'">看完整腳本</a></h3>';
-      if(cr.script.rows.length){h+='<table><tr><th>秒數</th><th>畫面</th><th>旁白</th><th>字幕</th></tr>';
-        cr.script.rows.forEach(function(x){h+='<tr><td>'+esc(x.sec)+'</td><td>'+esc(x.scene)+'</td><td>'+esc(x.voice)+'</td><td>'+esc(x.caption)+'</td></tr>'});h+='</table>';}
-    }
+    if(cr.needVideo&&cr.script) h+='<div id="scr-'+c.id+'">'+scriptView(c)+'</div>';
     if(cr.copy.length){
-      h+='<h3 style="margin-top:16px">各平台文案</h3>';
-      cr.copy.forEach(function(x){h+='<div><span class="tag">'+esc(x.platform)+'</span><span class="muted" style="font-size:12px">'+esc(x.item)+'</span></div><p class="copy">'+esc(x.text)+'</p>'});
+      h+='<h3 style="margin-top:16px">各平台文案 <small class="muted" style="font-weight:400;font-size:12px">'+(c.coupon.code?'需輸入碼的活動，除了搜尋標題、橫幅標語，都要寫出「'+esc(c.coupon.code)+'」（R22）':'')+'</small></h3>';
+      cr.copy.forEach(function(x,j){h+=copyView(c,x,j)});
     } else h+='<div class="muted" style="margin-top:10px">○ 文案未產出</div>';
     h+='</div>';
   }
@@ -307,6 +304,77 @@ function submitAsk(id,next,st){
     .withFailureHandler(function(e){ b.disabled=false; delete b.dataset.sure; b.textContent='再試一次'; m.textContent='失敗：'+e.message; })
     .webSubmit(id,note);
 }
+var CP=[]; // 文案編輯用：索引 → {id, platform, item, text}
+function scriptView(c){
+  var sc=c.creative.script, ok=sc.status==='已確認';
+  var h='<h3 style="margin-top:16px">短影音腳本 <span class="badge '+(ok?'ok':'warn')+'">'+esc(sc.status||'待確認')+'</span> '+
+    '<small class="muted" style="font-weight:400;font-size:12px">來源：'+esc(sc.source||'')+(sc.time?'｜'+esc(sc.time):'')+'</small> '+
+    (sc.url?'<a style="font-size:12px;font-weight:400" href="'+esc(sc.url)+'">AI 初稿</a>':'')+'</h3>';
+  if(sc.stale) h+='<div class="note" style="color:var(--bad)">⚠ 這份腳本是 '+esc(sc.editedVersion)+' 的，提案已改版，請重新確認（R05）</div>';
+  h+='<table><tr><th style="width:70px">秒數</th><th>畫面</th><th>旁白</th><th>字幕</th></tr>';
+  sc.rows.forEach(function(x){h+='<tr><td>'+esc(x.sec)+'</td><td>'+esc(x.scene)+'</td><td>'+esc(x.voice)+'</td><td>'+esc(x.caption)+'</td></tr>'});
+  h+='</table><div style="margin-top:8px"><button class="btn-s" onclick="scriptEdit(\''+c.id+'\')">✏️ 編輯腳本</button> '+
+    (ok?'':'<button class="btn-s ok" onclick="scriptSave(\''+c.id+'\',true,true)">✔ 確認腳本（可以做影片）</button>')+
+    ' <span class="muted dm" id="scm-'+c.id+'"></span></div>'+
+    '<div class="note">R24：先出腳本給行銷改，確認後才做影片；確認時會檢查 15–30 秒'+(c.coupon.code?'、字幕要出現「'+esc(c.coupon.code)+'」（R22）':'')+'</div>';
+  return h;
+}
+function findC(id){return DATA.campaigns.filter(function(x){return x.id===id})[0]}
+function scriptEdit(id){
+  var c=findC(id), sc=c.creative.script;
+  var h='<h3 style="margin-top:16px">編輯短影音腳本</h3><table id="sct-'+id+'"><tr><th style="width:80px">秒數</th><th>畫面</th><th>旁白</th><th>字幕</th><th></th></tr>';
+  sc.rows.forEach(function(x){h+=scriptRow(x)});
+  h+='</table><div style="margin-top:8px"><button class="btn-s" onclick="scriptAdd(\''+id+'\')">＋ 加一幕</button> '+
+     '<input id="scn-'+id+'" class="dn" style="width:260px;display:inline-block" placeholder="這次改了什麼（可不填）"> '+
+     '<button class="btn-s" onclick="scriptSave(\''+id+'\',false)">儲存（待確認）</button> '+
+     '<button class="btn-s ok" onclick="scriptSave(\''+id+'\',true)">儲存並確認</button> '+
+     '<button class="btn-s" onclick="scriptCancel(\''+id+'\')">取消</button> <span class="muted dm" id="scm-'+id+'"></span></div>';
+  document.getElementById('scr-'+id).innerHTML=h;
+}
+function scriptRow(x){
+  x=x||{};
+  return '<tr><td><input class="dn" value="'+esc(x.sec)+'" placeholder="0–3"></td><td><textarea class="ta">'+esc(x.scene)+'</textarea></td>'+
+    '<td><textarea class="ta">'+esc(x.voice)+'</textarea></td><td><textarea class="ta">'+esc(x.caption)+'</textarea></td>'+
+    '<td><a href="javascript:void(0)" onclick="this.closest(\'tr\').remove()" title="刪除這一幕">✕</a></td></tr>';
+}
+function scriptAdd(id){ document.getElementById('sct-'+id).insertAdjacentHTML('beforeend',scriptRow()); }
+function scriptCancel(id){ document.getElementById('scr-'+id).innerHTML=scriptView(findC(id)); }
+function scriptSave(id,confirm,fromView){
+  var m=document.getElementById('scm-'+id), rows;
+  if(fromView){ rows=findC(id).creative.script.rows; }
+  else{
+    rows=[].slice.call(document.querySelectorAll('#sct-'+id+' tr')).slice(1).map(function(tr){
+      var f=tr.querySelectorAll('input,textarea'); return {sec:f[0].value,scene:f[1].value,voice:f[2].value,caption:f[3].value}; });
+  }
+  var note=(document.getElementById('scn-'+id)||{}).value||'';
+  m.style.color=''; m.textContent='儲存中…';
+  google.script.run.withSuccessHandler(function(d){ reopen(d,id); })
+    .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; })
+    .webSaveScript(id,rows,!!confirm,note);
+}
+function copyView(c,x,j){
+  var idx=CP.push({id:c.id,platform:x.platform,item:x.item,text:x.text})-1;
+  return '<div id="cp-'+idx+'"><div><span class="tag">'+esc(x.platform)+'</span><span class="muted" style="font-size:12px">'+esc(x.item)+'</span> '+
+    (x.edited?'<span class="badge ok" style="font-size:11px">已修改 '+esc(x.edited)+'</span> ':'<span class="badge info" style="font-size:11px">AI 初稿</span> ')+
+    (x.stale?'<span class="badge bad" style="font-size:11px">舊版提案的修改</span> ':'')+
+    '<a href="javascript:void(0)" style="font-size:12px" onclick="copyEdit('+idx+')">編輯</a></div><p class="copy">'+esc(x.text)+'</p></div>';
+}
+function copyEdit(idx){
+  var k=CP[idx];
+  document.getElementById('cp-'+idx).innerHTML='<div><span class="tag">'+esc(k.platform)+'</span><span class="muted" style="font-size:12px">'+esc(k.item)+'</span></div>'+
+    '<textarea class="ta" id="cpt-'+idx+'" style="min-height:90px">'+esc(k.text)+'</textarea>'+
+    '<button class="btn-s ok" onclick="copySave('+idx+')">儲存</button> <button class="btn-s" onclick="copyCancel('+idx+')">取消</button> <span class="muted dm" id="cpm-'+idx+'"></span>';
+}
+function copyCancel(idx){ var k=CP[idx], c=findC(k.id), x=c.creative.copy.filter(function(y){return y.platform===k.platform&&y.item===k.item})[0];
+  var el=document.getElementById('cp-'+idx), tmp=document.createElement('div'); tmp.innerHTML=copyView(c,x); el.replaceWith(tmp.firstChild); }
+function copySave(idx){
+  var k=CP[idx], m=document.getElementById('cpm-'+idx), t=document.getElementById('cpt-'+idx).value;
+  m.style.color=''; m.textContent='儲存中…';
+  google.script.run.withSuccessHandler(function(d){ reopen(d,k.id); })
+    .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; })
+    .webSaveCopy(k.id,k.platform,k.item,t);
+}
+function reopen(d,id){ var y=window.scrollY; render(d); var i=d.campaigns.map(function(x){return x.id}).indexOf(id); if(i>=0) toggle(i); window.scrollTo(0,y); }
 function row(k,v,raw){return '<div>'+esc(k)+'</div><div>'+(raw?v:esc(v||'—'))+'</div>'}
 load(false,false);
 </script>
