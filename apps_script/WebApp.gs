@@ -132,8 +132,8 @@ function webGetData(noCache) {
       // ③ 優惠碼（R10–R16）
       coupon: {
         need: needCode, code: code,
-        expire: webText_(r['到期時間'] || r['到期日'] || ''), perCode: webText_(r['每碼限用']),
-        perMember: webText_(r['每會員限用']), stack: webText_(r['可否併用'])
+        expire: r.__d['到期時間'] || r.__d['到期日'] || '', perCode: r.__d['每碼限用'] || '',
+        perMember: r.__d['每會員限用'] || '', stack: r.__d['可否併用'] || ''
       },
       // ④ 素材（R20–R25）
       creative: {
@@ -145,7 +145,7 @@ function webGetData(noCache) {
       // ⑤ 上線與成效（R27–R29）
       live: live, liveText: liveText,
       perf: hasPerf ? {
-        range: webText_(r['成效區間']), spend: r['廣告花費（NT$）'], purchases: r['購買數'],
+        range: r.__d['成效區間'] || '', spend: r['廣告花費（NT$）'], purchases: r['購買數'],
         revenue: r['購買金額（NT$）'], cpa: r['CPA（NT$）'], roas: r['ROAS']
       } : null
     };
@@ -177,6 +177,7 @@ function webReadMaster_(ss) {
   var sh = ss.getSheetByName('活動主檔');
   if (!sh) return [];
   var v = sh.getDataRange().getValues();
+  var dv = sh.getDataRange().getDisplayValues(); // 文字欄位照試算表顯示，避免時區差
   var h = -1;
   for (var i = 0; i < Math.min(v.length, 20); i++) {
     if (v[i].some(function (c) { return String(c).trim() === '活動編號'; })) { h = i; break; }
@@ -196,7 +197,8 @@ function webReadMaster_(ss) {
   var out = [];
   for (var r = h + 1; r < v.length; r++) {
     var o = {};
-    head.forEach(function (name, j) { if (name && !(name in o)) o[name] = v[r][j]; });
+    o.__d = {};
+    head.forEach(function (name, j) { if (name && !(name in o)) { o[name] = v[r][j]; o.__d[name] = dv[r][j]; } });
     if (!String(o['活動編號'] || '').trim()) continue;
     if (o['試算最低毛利'] !== '' && typeof o['試算最低毛利'] === 'number') {
       o['試算最低毛利'] = (o['試算最低毛利'] * 100).toFixed(1) + '%';
