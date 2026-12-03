@@ -10,10 +10,15 @@
   header{background:var(--brand);color:#fff;padding:18px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
   header h1{margin:0;font-size:22px;letter-spacing:.5px}
   header .sub{opacity:.85;font-size:13px}
+  .hdr-r{display:flex;gap:12px;align-items:center}
+  .zoom{display:flex;align-items:center;background:rgba(255,255,255,.14);border-radius:8px;overflow:hidden}
+  .zoom button{background:transparent;color:#fff;border:0;padding:7px 11px;font-weight:600;cursor:pointer;font-size:13px}
+  .zoom button:hover{background:rgba(255,255,255,.18)}
+  .zoom span{color:#fff;opacity:.85;font-size:12px;min-width:40px;text-align:center}
   header button{background:#fff;color:var(--brand);border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
   main{max-width:1180px;margin:0 auto;padding:22px 20px 60px}
   .quote{background:#fff;border-left:4px solid var(--brand);padding:10px 16px;border-radius:6px;color:var(--mute);font-size:13.5px;margin-bottom:18px}
-  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:22px}
   .kpi{background:var(--card);border-radius:12px;padding:14px 16px;border:1px solid var(--line)}
   .kpi .l{color:var(--mute);font-size:12.5px}.kpi .v{font-size:24px;font-weight:700;margin-top:2px}.kpi .d{font-size:12.5px}
   .up{color:var(--ok)}.down{color:var(--bad)}
@@ -74,13 +79,29 @@
 <body>
 <header>
   <div><h1>電商活動提案與投放自動化</h1><div class="sub" id="sub">讀取中…</div></div>
-  <button id="btn" onclick="load(true,true)">🔄 立即更新</button>
+  <div class="hdr-r">
+    <div class="zoom" title="調整畫面大小（報告時可放大）">
+      <button onclick="zoomBy(-0.1)" aria-label="縮小">A−</button><span id="zv">100%</span><button onclick="zoomBy(0.1)" aria-label="放大">A+</button>
+    </div>
+    <button id="btn" onclick="load(true,true)">🔄 立即更新</button>
+  </div>
 </header>
 <main>
   <div class="quote">「打開就看到每一檔活動現在走到哪：提案、主管審核、優惠碼、素材、上線後的成效都串在一起，不用我到處問、到處貼。」— 訪談 11:14</div>
   <div id="app"><div id="loading">讀取活動主檔、提案與素材中…</div></div>
 </main>
 <script>
+/* 等比例縮放：以 1280px 寬為 100%，大螢幕自動放大（最多 150%）；A−／A+ 可手動微調並記住 */
+var ZOOM_ADJ=0;
+try{ ZOOM_ADJ=Number(localStorage.getItem('lumiZoomAdj'))||0; }catch(e){}
+function baseZoom(){ return Math.max(1, Math.min(1.5, window.innerWidth/1280)); }
+function applyZoom(){
+  var z=Math.max(0.8, Math.min(2, baseZoom()+ZOOM_ADJ));
+  document.documentElement.style.zoom=z;
+  var el=document.getElementById('zv'); if(el) el.textContent=Math.round(z*100)+'%';
+}
+function zoomBy(d){ ZOOM_ADJ=Math.round((ZOOM_ADJ+d)*10)/10; try{localStorage.setItem('lumiZoomAdj',ZOOM_ADJ)}catch(e){} applyZoom(); }
+window.addEventListener('resize',applyZoom);
 var DATA = null;
 function load(noCache,refresh){
   var btn=document.getElementById('btn'); btn.disabled=true; btn.textContent=refresh?'更新中…':'讀取中…';
@@ -441,6 +462,7 @@ function copySave(idx){
 }
 function reopen(d,id){ var y=window.scrollY; render(d); var i=d.campaigns.map(function(x){return x.id}).indexOf(id); if(i>=0) toggle(i); window.scrollTo(0,y); }
 function row(k,v,raw){return '<div>'+esc(k)+'</div><div>'+(raw?v:esc(v||'—'))+'</div>'}
+applyZoom();
 load(false,false);
 </script>
 </body>
