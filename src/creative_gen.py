@@ -49,16 +49,19 @@ def load_approved(path: Path, month: str) -> tuple[pd.DataFrame, list[str]]:
     skipped = [f"{r['提案編號']} {r['活動名稱']}：審核狀態「{r['審核狀態']}」，未核准不做素材（R08）"
                for r in props.to_dict("records") if r["審核狀態"] != "審核通過"]
     approved = props[props["審核狀態"] == "審核通過"].copy()
-    # 優惠碼以產碼程式的結果為準（可能加了年月尾碼），沒有就用 lumi + 關鍵字
+    # 優惠碼以產碼結果為準，需輸入碼的提案必須先通過產碼檢核。
     codes = {}
     xlsx = OUT / f"優惠碼設定_{month}.xlsx"
     if xlsx.exists():
         df = pd.read_excel(xlsx, sheet_name="優惠碼設定", dtype=str)
         codes = dict(zip(df["提案"], df["優惠碼"]))
-    prefix = load_config("rules.toml")["coupon"]["prefix"]
-    approved["優惠碼"] = [codes.get(r["提案編號"]) or (prefix + r["代碼關鍵字"] if r["代碼關鍵字"] else "")
-                         for r in approved.to_dict("records")]
-    return approved, skipped
+    code_types = load_config("rules.toml")["coupon"]["code_types"]
+    needs_code = approved["優惠類型"].isin(code_types)
+    approved["優惠碼"] = approved["提案編號"].map(codes).where(needs_code).fillna("")
+    blocked = needs_code & approved["優惠碼"].eq("")
+    skipped.extend(f"{r.提案編號} {r.活動名稱}：缺少通過檢核的優惠碼，請先執行產碼"
+                   for r in approved[blocked].itertuples())
+    return approved[~blocked], skipped
 
 
 # ============================================================
@@ -157,7 +160,7 @@ def write_copy(creatives: list[dict], approved: pd.DataFrame, folder: Path, mont
                          "內容": x.get("內容"), "字數": len(str(x.get("內容", ""))), "主標": r["主標"],
                          "副標": r["副標"], "優惠碼": r["優惠碼"]})
     xlsx = folder / f"文案_{month}.xlsx"
-    with pd.ExcelWriter(xlsx) as w:
+    with pd.ExcelWriter(xlsx, engine="openpyxl") as w:
         pd.DataFrame(rows).to_excel(w, sheet_name="文案", index=False)
         w.sheets["文案"].column_dimensions["E"].width = 80
 

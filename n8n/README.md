@@ -1,0 +1,39 @@
+# lumi 本機 n8n
+
+工作流使用 n8n 的 HTTP Request 節點呼叫同一台電腦上的 Python 接收端。n8n 編輯器使用 `http://localhost:5678`，Python 工作接收端只監聽 `127.0.0.1:8791`。
+
+| 檔案 | 工作流 | 執行內容 |
+| --- | --- | --- |
+| `01-proposal.json` | lumi 01 | 用保存的 AI 回應重算 12 月提案 |
+| `02-coupon-report.json` | lumi 02 | 產出 10 月優惠碼成效 |
+| `03-ads-report.json` | lumi 03 | 產出 11/16–11/22 投放週報 |
+| `04-replay.json` | lumi 04 | 用案例的示範審核資料重跑提案、產碼、素材及報表 |
+| `05-google-master-read.json` | lumi 05 | 讀取 Google 活動主檔的活動編號與名稱 |
+| `06-line-approval.json` | lumi 06 | LINE 主管審核：送審卡片、核准／要修改／退回按鈕、回寫活動主檔、通知行銷與設計師（R05、R08、R09） |
+| `週報推播.json` | — | 每週一自動產週報並寄主管摘要（搭配 `src/n8n_bridge.py`） |
+| `碼成效月報.json` | — | 每月 1 日自動算上月碼成效，異常與零使用寄信警示（搭配 `src/n8n_bridge.py`） |
+
+工作流 04 是展示流程。它從本機 CSV 讀取示範審核結果，並依保存的圖片和已確認腳本產出素材。
+
+## 匯入到其他本機 n8n
+
+1. 從專案資料夾執行 `python src/n8n_jobs.py`。先在執行環境設定一組隨機 `LUMI_JOB_TOKEN`（至少 24 字元）。
+2. 匯入 01–04：HTTP Request 節點選 Header Auth 憑證，名稱填 `X-Lumi-Job-Token`，值與 Python 執行環境的權杖相同。結果寫到 `outputs/`。
+3. 05、06 的 `YOUR_SHEET_ID` 改成你的 Google 活動主檔 ID（網址 `/d/` 與 `/edit` 中間那串），並選「Google Sheets OAuth2」憑證。
+
+## LINE 主管審核（lumi 06）
+
+1. 對外網址：LINE 只能呼叫公開 HTTPS。本機用 ngrok 固定網域：
+   `ngrok http --url=<你的 ngrok 網域> 5678`
+2. n8n 啟動時設定 `WEBHOOK_URL=https://<你的 ngrok 網域>/`、`N8N_PROXY_HOPS=1`；Google 登入要回到本機，另設 `N8N_EDITOR_BASE_URL=http://localhost:5678/`（Google OAuth 用戶端的重新導向 URI 填 `http://localhost:5678/rest/oauth2-credential/callback`）。
+3. 「LINE 送出」節點建立 Header Auth 憑證：Name `Authorization`、Value `Bearer ` + Channel access token（不要寫進檔案）。
+4. LINE Developers → Messaging API → Webhook URL 填 `https://<你的 ngrok 網域>/webhook/line-approval`，開啟 Use webhook 並按 Verify。
+5. 組員加官方帳號好友或傳「id」，機器人會回覆自己的 userId；填進「設定」節點的 `allen`、`marketing`、`designer`、`approvers`（檔案內已清空）。
+6. 啟用流程後，按「送出待審提案」把活動主檔「審核狀態＝待審」的活動推給主管。
+   注意：n8n 2.x 的 Code 節點沒有 `URLSearchParams`，按鈕資料改用字串拆解。
+
+`src/line_webhook.py`（＋`Dockerfile`）是另一種做法：部署到雲端的固定 HTTPS 接收端，驗證 LINE 簽章（`LINE_CHANNEL_SECRET` 從環境變數讀）後再轉給 n8n。
+
+## Google 試算表儀表板
+
+活動主檔另有 Apps Script 儀表板分頁（擴充功能 → Apps Script）：一頁看每檔活動走到哪（提案→審核→優惠碼→素材→上線→成效）、風險燈號（最慘疊加毛利、時間重疊、碼到期／零使用／超用）、投廣週報重點、上月碼成效、素材淨貢獻排行（R05–R09、R13、R16、R18、R19、R26–R38）。打開檔案或切到儀表板分頁時自動更新，也可按選單「lumi → 更新儀表板」。

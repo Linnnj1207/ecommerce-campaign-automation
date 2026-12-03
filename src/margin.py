@@ -50,6 +50,7 @@ def worst_case(code_rule: dict, autos: list[dict], start, end, products: pd.Data
                         used.append(a["名稱"])
                     paid = new
                 paid = _apply(paid, subtotal, q, p["類別"], code_rule)
+                paid = max(paid, 0)
                 credit = min(store_credit, paid)
                 paid -= credit
                 commission = paid * commission_rate
@@ -58,7 +59,7 @@ def worst_case(code_rule: dict, autos: list[dict], start, end, products: pd.Data
                 rate = profit / paid if paid > 0 else -1
                 if worst is None or rate < worst["毛利率"]:
                     worst = {
-                        "毛利率": round(rate, 3), "毛利": round(profit), "實付": round(paid),
+                        "毛利率": rate, "毛利": round(profit), "實付": round(paid),
                         "說明": f"{day:%m/%d} 買 {q} 件{p['品名']}（原價 ${subtotal:,.0f}）"
                                 + (f"，疊加 {'、'.join(used)}" if used else "")
                                 + f"＋本碼＋購物金 ${credit:,.0f}"

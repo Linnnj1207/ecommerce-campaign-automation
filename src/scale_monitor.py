@@ -39,13 +39,14 @@ def main():
         d["cpa"] = d["spend"] / d["purchases"].where(d["purchases"] > 0)
         d["整體平均 CPA"] = d.index.map(daily_avg)
         d["高於平均"] = d["cpa"].isna() | (d["cpa"] > d["整體平均 CPA"])  # 0 購買視為高於平均
-        streak = (d["高於平均"] & d["高於平均"].shift(fill_value=False))
+        consecutive = d.index.to_series().diff().eq(pd.Timedelta(days=1))
+        streak = d["高於平均"] & d["高於平均"].shift(fill_value=False) & consecutive
         hours = (today - r.日期).days * 24
         if hours < rules["scale_observe_hours"]:
             status, why = "觀察中", f"加碼 {hours} 小時，未滿 {rules['scale_observe_hours']} 小時"
         elif streak.any():
             day = streak[streak].index[0]
-            status, why = "回原預算", f"{day:%m/%d} 起連續兩天 CPA 高於整體平均，請調回 {fmt_money(r.原預算)}（R33）"
+            status, why = "回原預算", f"{day - pd.Timedelta(days=1):%m/%d}–{day:%m/%d} 連續兩天 CPA 高於整體平均，請調回 {fmt_money(r.原預算)}（R33）"
         else:
             status, why = "維持加碼", "加碼後沒有連續兩天 CPA 高於整體平均"
         daily = "；".join(f"{i:%m/%d} CPA {fmt_money(v.cpa) if v.cpa == v.cpa else '無購買'}"

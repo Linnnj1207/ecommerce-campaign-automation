@@ -96,6 +96,13 @@ n8n 跑在 Docker 裡，沒有 Python，所以由本機的橋接程式代跑（�
 
 ---
 
+### 本機 n8n 串接與 LINE 主管審核
+
+- `src/n8n_jobs.py`：本機工作接收端（只聽 `127.0.0.1:8791`，以 `LUMI_JOB_TOKEN` 驗證），n8n 的 lumi 01–04 透過它跑提案、碼成效、週報、全流程重跑
+- `n8n/05-google-master-read.json`：讀 Google 活動主檔；`n8n/06-line-approval.json`：LINE 主管審核，核准／要修改／退回後自動回寫活動主檔並通知行銷、設計師（R05、R08、R09）
+- 對外用 ngrok 固定網域把 LINE webhook 轉到本機 n8n；活動主檔另有 Apps Script 儀表板分頁
+- 設定步驟、需要的環境變數與憑證見 [`n8n/README.md`](n8n/README.md)（金鑰、Token 都不放在檔案裡）
+
 ## 第一次使用（Windows + VS Code）
 
 1. 安裝 **Python 3.11 以上**（https://www.python.org/downloads/ ，安裝時勾選「Add python.exe to PATH」）。

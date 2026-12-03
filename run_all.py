@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 MONTH = "2026-12"
 PROPOSALS = f"data/提案_{MONTH}_AI草稿.csv"          # 已含主管核准結果，run_all 不覆蓋它
-AI_RESPONSE = f"data/AI回應/提案_AI回應_{MONTH}.json"
+AI_RESPONSE = f"data/AI回應/提案_審查修訂_{MONTH}.json"
 MUSIC = f"outputs/素材_{MONTH}/背景音樂.m4a"
 
 # （標題, 指令, 是否必要）—— 非必要的步驟失敗只提醒，不中斷
@@ -31,6 +31,9 @@ STEPS = [
      ["src/weekly_report.py", "--today", "2026-11-27"], True),
     ("加碼追蹤（R32、R33）",
      ["src/scale_monitor.py", "--today", "2026-11-27"], True),
+    ("12 月各平台文案與腳本草稿（使用已保存的 Gemini 回應）",
+     ["src/creative_gen.py", "copy", "--month", MONTH, "--proposals", PROPOSALS,
+      "--from-json", f"outputs/素材_{MONTH}/素材_AI回應_{MONTH}.json"], True),
     ("12 月方圖、直圖疊字（R20–R22）",
      ["src/creative_gen.py", "compose", "--month", MONTH, "--proposals", PROPOSALS], False),
     ("短影音：投短影音平台、腳本已確認的提案（D261202、D261203；R22–R24）",
@@ -38,6 +41,7 @@ STEPS = [
     ("短影音加旁白與音樂（需要 Windows 內建中文語音）",
      ["src/creative_gen.py", "audio", "--month", MONTH, "--proposals", PROPOSALS,
       "--music", MUSIC, "--music-start", "0"], False),
+    (展示首頁與提案瀏覽, [src/demo_index.py], True),
 ]
 
 warnings = []
