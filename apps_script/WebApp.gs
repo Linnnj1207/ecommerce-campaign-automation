@@ -256,16 +256,18 @@ function webGithub_(month, noCache) {
         if (o['提案編號']) res.proposals[o['提案編號']] = o;
       });
     }
-    // 素材成品清單（方圖、直圖、短影音）
-    var list = webFetch_('https://api.github.com/repos/' + WEB_REPO + '/contents/' +
-                         encodeURI(dir + '成品') + '?ref=' + WEB_BRANCH);
-    if (list) {
-      JSON.parse(list).forEach(function (f) {
-        var m = String(f.name).match(/^(D\d+)_(.+)\.(png|jpe?g|mp4)$/i);
-        if (!m) return;
-        (res.files[m[1]] = res.files[m[1]] || {})[m[2]] = raw + encodeURI(dir + '成品/' + f.name);
+    // 素材成品（方圖、直圖、短影音）：依檔名規則直接檢查 raw 檔是否存在
+    // （不用 GitHub API，避免 Google 伺服器共用 IP 被限流）
+    Object.keys(res.proposals).forEach(function (id) {
+      var found = {};
+      [['方圖', ['png', 'jpg']], ['直圖', ['png', 'jpg']], ['短影音_有聲', ['mp4']], ['短影音', ['mp4']]].forEach(function (k) {
+        for (var i = 0; i < k[1].length; i++) {
+          var url = raw + encodeURI(dir + '成品/' + id + '_' + k[0] + '.' + k[1][i]);
+          if (webExists_(url)) { found[k[0]] = url; break; }
+        }
       });
-    }
+      if (Object.keys(found).length) res.files[id] = found;
+    });
     // 短影音腳本（R24：行銷確認後才做影片）
     Object.keys(res.proposals).forEach(function (id) {
       var md = webFetch_(raw + encodeURI(dir + '腳本_' + id + '.md'));
@@ -292,6 +294,12 @@ function webGithub_(month, noCache) {
   }
   try { cache.put(key, JSON.stringify(res), WEB_CACHE_SEC); } catch (e) { /* 超過快取大小就不快取 */ }
   return res;
+}
+
+function webExists_(url) {
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Range: 'bytes=0-0' } });
+  var c = r.getResponseCode();
+  return c === 200 || c === 206;
 }
 
 function webFetch_(url) {
