@@ -20,6 +20,30 @@
       "parameters": {}
     },
     {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-05",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      },
+      "id": "6baf232d-3079-42ae-89e2-77cfa3c33c3d",
+      "name": "遠端觸發（試算表／網站）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "0658be61-aa2d-4cf1-8792-ec5371bdd6d8"
+    },
+    {
       "id": "a81138a0-bf63-4254-89c8-d87ee65e45b1",
       "name": "讀取活動編號與名稱",
       "type": "n8n-nodes-base.httpRequest",
@@ -41,6 +65,17 @@
   ],
   "connections": {
     "手動執行": {
+      "main": [
+        [
+          {
+            "node": "讀取活動編號與名稱",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "遠端觸發（試算表／網站）": {
       "main": [
         [
           {

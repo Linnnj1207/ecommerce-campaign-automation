@@ -14,6 +14,30 @@
     },
     {
       "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-04",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      },
+      "id": "34c79319-a93f-42c0-9e1d-23aceb0f980b",
+      "name": "遠端觸發（試算表／網站）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "ffe72e86-0d4e-4f5d-a17c-a2bb2264c36d"
+    },
+    {
+      "parameters": {
         "method": "POST",
         "url": "http://127.0.0.1:8791/jobs/replay",
         "authentication": "genericCredentialType",
@@ -40,6 +64,17 @@
   ],
   "connections": {
     "手動執行": {
+      "main": [
+        [
+          {
+            "node": "執行本機 Python",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "遠端觸發（試算表／網站）": {
       "main": [
         [
           {
