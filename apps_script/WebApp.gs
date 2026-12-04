@@ -256,9 +256,9 @@ var WEB_DECIDE_MAX = 3; // R34：一次不要同時調太多支（加碼＋暫�
 function webReadDecisions_(ss) {
   var sh = ss.getSheetByName(WEB_DECIDE_TAB), out = {};
   if (!sh || sh.getLastRow() < 2) return out;
-  sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(8, Math.min(10, sh.getLastColumn()))).getDisplayValues().forEach(function (r) {
+  sh.getRange(2, 1, sh.getLastRow() - 1, Math.max(8, Math.min(11, sh.getLastColumn()))).getDisplayValues().forEach(function (r) {
     out[r[1] + '|' + r[2] + '|' + r[3]] = { time: r[0], week: r[1], platform: r[2], ad: r[3], suggestion: r[4], decision: r[5], note: r[6], by: r[7],
-                                         budgetFrom: r[8] || '', budgetTo: r[9] || '' };
+                                         budgetFrom: r[8] || '', budgetTo: r[9] || '', text: r[10] || '' };
   });
   return out;
 }
@@ -283,7 +283,8 @@ function webReadScale_(ss) {
   return { head: v[0], rows: v.slice(1).filter(function (r) { return r.join('') !== ''; }) };
 }
 
-function webDecide(week, platform, ad, suggestion, decision, note, budgetFrom, budgetTo) {
+function webDecide(week, platform, ad, suggestion, decision, note, budgetFrom, budgetTo, text) {
+// text：行銷改過的建議文字（R28：AI 先寫、行銷看過再改）；沒改就是空白。只改說明文字，加碼／暫停的判斷仍照規則
   if (['採納', '不採納'].indexOf(decision) < 0) throw new Error('決定只能是「採納」或「不採納」');
   var lock = LockService.getDocumentLock();
   if (!lock.tryLock(10000)) throw new Error('有人正在記錄決定，請稍後再試');
@@ -310,15 +311,18 @@ function webDecide(week, platform, ad, suggestion, decision, note, budgetFrom, b
     var sh = ss.getSheetByName(WEB_DECIDE_TAB);
     if (!sh) {
       sh = ss.insertSheet(WEB_DECIDE_TAB);
-      sh.appendRow(['時間', '週期', '平台', '素材', '系統建議', '決定', '說明', '操作者', '原預算', '新預算']);
+      sh.appendRow(['時間', '週期', '平台', '素材', '系統建議', '決定', '說明', '操作者', '原預算', '新預算', '行銷修改後建議']);
       sh.setFrozenRows(1);
       sh.getRange(1, 1, 1, 10).setFontWeight('bold').setBackground('#f3ece8');
     } else if (sh.getLastColumn() < 10) {
       sh.getRange(1, 9, 1, 2).setValues([['原預算', '新預算']]).setFontWeight('bold').setBackground('#f3ece8');
+}
+if (sh.getLastColumn() < 11) {
+sh.getRange(1, 11).setValue('行銷修改後建議').setFontWeight('bold').setBackground('#f3ece8');
     }
     sh.appendRow([Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm'), week, platform, ad, suggestion,
                   decision, String(note || '').trim(), Session.getActiveUser().getEmail() || '',
-                  decision === '採納' && bf > 0 ? bf : '', decision === '採納' && bt > 0 ? bt : '']);
+                  decision === '採納' && bf > 0 ? bf : '', decision === '採納' && bt > 0 ? bt : '', String(text || '').trim()]);
     SpreadsheetApp.flush();
   } finally {
     lock.releaseLock();
