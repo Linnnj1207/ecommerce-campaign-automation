@@ -7,15 +7,14 @@
 var DASH = '儀表板', MASTER = '活動主檔', WEEK = '投廣週報', PLAN = '優惠規劃（參考）', SET = '儀表板設定';
 var W = 10; // 儀表板欄數
 
-// 「優惠規劃（參考）」暫用的內建資料（2026 年優惠規劃＋訂單使用次數至 11/27）。待 Python 規劃表更新檔補上「訂單使用次數」後改讀 GitHub（B-9）。
+// 「優惠規劃（參考）」改讀 GitHub 上 coupon_gen.py 產出的規劃表更新檔，訂單使用次數由 data/ 的官網訂單匯出計算（B-9，見 syncPlanFromGithub_）。
 // 投廣週報已改讀 GitHub 上 Python 產出的 xlsx（見 syncWeekFromGithub_），不再內建。
-var PLAN_SEED = {"plan":[["編號","優惠名稱","優惠類型","開始日","結束日","需優惠碼","代碼／前綴","每碼可用次數","每會員限用次數","可否與自動折扣併用","審核狀態","訂單使用次數（10/1–11/27）"],["P2601","新年開運滿額折","滿額折","2026-01-01","2026-01-05","否","","","","—","審核通過",""],["P2602","情人節雙人課程","組合價","2026-02-10","2026-02-14","否","","","","—","審核通過",""],["P2603","婦女節限定碼","活動碼","2026-03-06","2026-03-08","是","lumi婦女節","不限","1","可","審核通過",0],["P2604","春季換季任 2 件 9 折","全館折扣","2026-03-09","2026-03-22","否","","","","—","審核通過",""],["P2605","母親節贈品活動","贈品","2026-05-01","2026-05-10","否","","","","—","審核通過",""],["P2606","618 年中慶","滿額折","2026-06-15","2026-06-18","否","","","","—","審核通過",""],["P2607","夏日防曬第二件 6 折","組合價","2026-07-01","2026-07-31","否","","","","—","審核通過",""],["P2608","品牌週年慶","全館折扣","2026-09-01","2026-09-10","否","","","","—","審核通過",""],["P2609","99 美力前哨站","購物金","2026-09-06","2026-09-08","否","","","","—","審核通過",""],["P2610","99 煥顏購物節快閃","組合價","2026-09-09","2026-09-11","否","","","","—","審核通過",""],["P2611","換季保養預備","全館折扣","2026-09-11","2026-09-30","否","","","","—","審核通過",""],["P2612","KOC Kate 合作","KOC 碼","2026-09-01","2026-09-30","是","lumiKate","不限","不限","可","審核通過",0],["P2613","KOC Mia 合作","KOC 碼","2026-09-01","2026-09-30","是","lumiMia","不限","不限","可","審核通過",0],["P2614","中秋限定碼","活動碼","2026-09-25","2026-09-27","是","lumi中秋","不限","1","可","審核通過",0],["P2615","月底療癒補給","購物金","2026-09-28","2026-09-30","否","","","","—","審核通過",""],["P2616","雙十國慶滿額折","滿額折","2026-10-08","2026-10-11","否","","","","—","審核通過",""],["P2617","新品積雪草首購禮","贈品","2026-10-15","2026-11-15","否","","","","—","審核通過",""],["P2618","會員生日禮","活動碼","2026-01-01","2026-12-31","是","lumi生日禮","不限","1（限壽星當月）","可","審核通過",121],["P2619","KOC Kate 秋冬合作","KOC 碼","2026-10-01","2026-12-31","是","lumiKate冬","不限","不限","可","審核通過",337],["P2620","秋冬保濕課程預購","組合價","2026-11-01","2026-12-10","否","","","","—","審核通過",""],["P2621","LINE 好友加入禮","購物金","2026-03-01","2026-12-31","否","","","","—","審核通過",""],["P2622","美容空間週年 課程 8 折","課程折扣","2026-12-18","2026-12-20","否","","","","—","審核通過",""],["P2623","12 月全館滿額折","滿額折","2026-12-01","2026-12-31","否","","","","—","退回",""],["P2624","萬聖節任 2 件折 $150","全館折扣","2026-10-29","2026-10-31","否","","","","—","審核通過",""],["P2625","雙11 全館任 2 件折 $200","全館折扣","2026-11-09","2026-11-11","否","","","","—","審核通過",""],["P2626","黑五到網購星期一限定碼","活動碼","2026-11-27","2026-12-01","是","lumi黑五","不限","1","不可","審核通過",2],["P2627","KOC Mia 冬季合作","KOC 碼","2026-11-16","2026-12-31","是","lumiMia冬","不限","不限","可","審核通過",0],["P2628","聖誕節全館任 3 件 7 折","全館折扣","2026-12-20","2026-12-25","否","","","","—","審核通過",""],["D261202","抗老緊緻深層雙享組","組合價","2026-12-11","2026-12-17","否","","","","—","審核通過",""],["D261203","跨年煥顏迎新折扣","活動碼","2026-12-26","2026-12-31","是","lumi跨年","不限","1","可","審核通過",0],["D261204","雙件修護保濕賞","全館折扣","2026-12-01","2026-12-07","否","","","","—","審核通過",""]],"dataUntil":"2026-11-27"};
 
 /* ---------------- 觸發 ---------------- */
 function onOpen(e) {
   SpreadsheetApp.getUi().createMenu('lumi')
     .addItem('更新儀表板', 'refreshDashboard')
-    .addItem('從 GitHub 更新週報與加碼追蹤', 'rebuildDataTabs')
+    .addItem('從 GitHub 更新週報、加碼追蹤與優惠規劃', 'rebuildDataTabs')
     .addToUi();
   remoteAddMenu_();
   try { refresh_(); } catch (err) { console.error(err); }
@@ -49,8 +48,9 @@ function rebuildDataTabs() {
   // 立刻從 GitHub 讀最新的 Python 週報（略過 10 分鐘快取），再更新儀表板
   syncWeekFromGithub_(true);
   try { syncScaleFromGithub_(true); } catch (err) { console.warn('加碼追蹤同步：' + err.message); }
+try { syncPlanFromGithub_(true); } catch (err) { console.warn('優惠規劃同步：' + err.message); }
   refresh_();
-  SpreadsheetApp.getActive().toast('已從 GitHub 更新週報與加碼追蹤', 'lumi', 3);
+  SpreadsheetApp.getActive().toast('已從 GitHub 更新週報、加碼追蹤與優惠規劃', 'lumi', 3);
 }
 
 /* ---------------- 主流程 ---------------- */
@@ -65,6 +65,7 @@ function refreshLocked_() {
   writeSeedTabs_(false);
   try { syncWeekFromGithub_(false); } catch (err) { console.warn('週報同步：' + err.message); }
   try { syncScaleFromGithub_(false); } catch (err) { console.warn('加碼追蹤同步：' + err.message); }
+try { syncPlanFromGithub_(false); } catch (err) { console.warn('優惠規劃同步：' + err.message); }
   var cfg = readSettings_(ss);
   var master = readMaster_(ss);
   var plan = readTable_(ss.getSheetByName(PLAN), '編號');
@@ -231,9 +232,9 @@ function sectionRisk_(d, m, plan, coupon, cfg) {
     var left = daysBetween_(today, e);
     if (s && s <= today && left <= cfg.expiryDays)
       items.push(['🟡', '碼即將到期', p['代碼／前綴'], '剩 ' + left + ' 天（' + fmtDate_(e) + ' 到期），確認後台到期時間與活動結束日一致', 'R13']);
-    var uses = p['訂單使用次數（10/1–11/27）'];
+    var uses = p['訂單使用次數'];
     if (s && s <= today && uses !== '' && Number(uses) === 0 && daysBetween_(s, today) >= 7)
-      items.push(['🔴', '碼零使用', p['代碼／前綴'] + '（' + p['編號'] + ' ' + p['優惠名稱'] + '）', fmtDate_(s) + ' 起生效已 ' + daysBetween_(s, today) + ' 天，訂單中 0 次使用；先確認碼是否已貼進官網後台', 'R17、R18']);
+      items.push(['🔴', '碼零使用', p['代碼／前綴'] + '（' + p['編號'] + ' ' + p['優惠名稱'] + '）', fmtDate_(s) + ' 起生效已 ' + daysBetween_(s, today) + ' 天，訂單（' + (p['統計期間'] || '') + '）中 0 次使用；先確認碼是否已貼進官網後台', 'R17、R18']);
   });
   // 優惠碼成效異常
   coupon.anomalies.forEach(function (a) { items.push(['🔴', '碼使用異常', a.code, a.text, 'R18']); });
@@ -519,14 +520,7 @@ function writeSeedTabs_(force) {
     s.autoResizeColumns(1, 3);
   }
   // 投廣週報改由 syncWeekFromGithub_() 從 GitHub 讀 Python 產出（B-8）
-  if (force || !ss.getSheetByName(PLAN)) {
-    var p = ss.getSheetByName(PLAN) || ss.insertSheet(PLAN);
-    p.clear();
-    p.getRange(1, 1, PLAN_SEED.plan.length, PLAN_SEED.plan[0].length).setValues(PLAN_SEED.plan);
-    p.getRange(1, 1, 1, PLAN_SEED.plan[0].length).setFontWeight('bold').setBackground('#e8eaed');
-    p.setFrozenRows(1);
-    p.getRange(2, 4, PLAN_SEED.plan.length - 1, 2).setNumberFormat('yyyy-mm-dd');
-  }
+  // 優惠規劃（參考）改由 syncPlanFromGithub_() 從 GitHub 讀（B-9）
 }
 
 /* ---------------- 投廣週報：讀 GitHub 上 Python 產出的 xlsx（B-8） ---------------- */
@@ -574,6 +568,74 @@ function syncWeekFromGithub_(force) {
     w.getRange(i + 2, 1, 1, width).setFontWeight('bold').setBackground('#e8eaed');
   }
   cache.put('lumi_week_sync', '1', WEEK_SYNC_SEC);
+}
+
+/* ---------------- 優惠規劃（參考）：讀 GitHub 規劃表更新檔＋訂單匯出算使用次數（B-9） ---------------- */
+var PLAN_FILE = '2026年優惠規劃_更新.xlsx'; // coupon_gen.py 產出（含已核准的 12 月新檔期）
+var GH_DATA_RAW = 'https://raw.githubusercontent.com/Linnnj1207/ecommerce-campaign-automation/main/data/';
+var GH_DATA_API = 'https://api.github.com/repos/Linnnj1207/ecommerce-campaign-automation/contents/data';
+var ORDER_DEFAULT = '官網訂單匯出_20261001-20261127.csv';
+
+/** GitHub data/ 裡最新的官網訂單匯出（依檔名的結束日）；查不到就用預設檔名 */
+function latestOrderFile_() {
+try {
+var r = UrlFetchApp.fetch(GH_DATA_API, { muteHttpExceptions: true, headers: { 'User-Agent': 'lumi-dashboard' } });
+if (r.getResponseCode() === 200) {
+var names = JSON.parse(r.getContentText()).map(function (f) { return f.name; })
+.filter(function (n) { return /^官網訂單匯出_\d{8}-\d{8}\.csv$/.test(n); })
+.sort(function (a, b) { return a.slice(-12) < b.slice(-12) ? 1 : -1; });
+if (names.length) return names[0];
+}
+} catch (e) { console.warn('找訂單匯出檔：' + e.message); }
+return ORDER_DEFAULT;
+}
+
+/**
+ * 寫「優惠規劃（參考）」分頁：規劃表欄位照 coupon_gen.py 產出；
+ * 訂單使用次數＝官網訂單匯出裡用了該碼的訂單數（含取消、退貨，主管月初問的「用了幾次」，逐字稿 5:29），統計期間取訂單檔名。
+ */
+function syncPlanFromGithub_(force) {
+var cache = CacheService.getDocumentCache();
+if (!force && cache.get('lumi_plan_sync')) return;
+var ss = SpreadsheetApp.getActive();
+var res = UrlFetchApp.fetch(GH_RAW + encodeURIComponent(PLAN_FILE), { muteHttpExceptions: true });
+if (res.getResponseCode() !== 200) throw new Error('GitHub 找不到 ' + PLAN_FILE + '（' + res.getResponseCode() + '），沿用分頁現有資料');
+var book = readXlsx_(res.getBlob());
+var t = (book[Object.keys(book)[0]] || []).filter(function (r) { return r.join('') !== ''; });
+var head = (t[0] || []).map(function (h) { return String(h).trim(); });
+var need = ['編號', '優惠名稱', '優惠類型', '開始日', '結束日', '需優惠碼', '代碼／前綴', '每碼可用次數', '每會員限用次數', '可否與自動折扣併用', '審核狀態'];
+var miss = need.filter(function (n) { return head.indexOf(n) < 0; });
+if (miss.length) throw new Error(PLAN_FILE + ' 缺少欄位：' + miss.join('、') + '，沿用分頁現有資料');
+var of = latestOrderFile_();
+var or = UrlFetchApp.fetch(GH_DATA_RAW + encodeURIComponent(of), { muteHttpExceptions: true });
+if (or.getResponseCode() !== 200) throw new Error('GitHub 找不到 data/' + of + '（' + or.getResponseCode() + '），沿用分頁現有資料');
+var csv = Utilities.parseCsv(or.getContentText('UTF-8').replace(/^\uFEFF/, ''));
+var oc = csv[0].map(function (h) { return String(h).trim(); }).indexOf('優惠代碼');
+if (oc < 0) throw new Error(of + ' 找不到「優惠代碼」欄');
+var used = {};
+csv.slice(1).forEach(function (r) { var c = String(r[oc] || '').trim(); if (c) used[c] = (used[c] || 0) + 1; });
+var pm = of.match(/(\d{4})(\d{2})(\d{2})-(\d{4})(\d{2})(\d{2})/);
+var period = pm ? Number(pm[2]) + '/' + Number(pm[3]) + '–' + Number(pm[5]) + '/' + Number(pm[6]) : '';
+var day = function (v) { return typeof v === 'number' ? fmtDate_(new Date((v - 25569) * 86400000)) : String(v || ''); };
+var out = [need.concat(['訂單使用次數', '統計期間'])];
+t.slice(1).forEach(function (r) {
+var o = {};
+head.forEach(function (h, j) { o[h] = r[j]; });
+if (!String(o['編號'] || '').trim()) return;
+var row = need.map(function (n) { return /^(開始日|結束日)$/.test(n) ? day(o[n]) : (o[n] === undefined ? '' : o[n]); });
+var code = String(o['代碼／前綴'] || '').trim(), isCode = o['需優惠碼'] === '是' && code;
+row.push(isCode ? (used[code] || 0) : '');
+row.push(isCode ? period : '');
+out.push(row);
+});
+var p = ss.getSheetByName(PLAN) || ss.insertSheet(PLAN);
+p.clear();
+p.getRange(1, 1, out.length, out[0].length).setValues(out);
+p.getRange(1, 1, 1, out[0].length).setFontWeight('bold').setBackground('#e8eaed');
+p.setFrozenRows(1);
+if (out.length > 1) p.getRange(2, 4, out.length - 1, 2).setNumberFormat('yyyy-mm-dd');
+p.getRange('A1').setNote('資料來源：GitHub outputs/' + PLAN_FILE + '（coupon_gen.py）；訂單使用次數＝data/' + of + ' 中用了該碼的訂單數（含取消、退貨）。' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm') + ' 讀入（B-9）');
+cache.put('lumi_plan_sync', '1', WEEK_SYNC_SEC);
 }
 
 /** 主管摘要裡「■ 新增素材建議」底下的每一條（・開頭） */
