@@ -41,15 +41,19 @@ function webRunN8n(job) {
       muteHttpExceptions: true
     });
   } catch (e) {
-    return { ok: false, message: '連不到五樓電腦：' + e.message };
+    return { ok: false, message: '五樓電腦連不到：請確認 5 樓電腦、n8n、ngrok 都有開。（' + e.message + '）' };
   }
 
   var code = res.getResponseCode();
+  var body = res.getContentText().slice(0, 2000);
   var name = REMOTE_JOBS[job];
-  if (code === 200) return { ok: true, message: '已送出「' + name + '」，五樓電腦執行中。' };
+  var offline = '五樓電腦連不到（' + code + '）：請確認 5 樓電腦、n8n、ngrok 都有開。';
+  if (code === 200) return { ok: true, message: '已送出「' + name + '」，五樓電腦執行中。跑完（約幾分鐘）後按「🔄 立即更新」看新結果。' };
+  // ngrok 沒開或 n8n 沒開時，ngrok 自己回錯誤頁（含 ERR_NGROK），不是 n8n 回的
+  if (/ERR_NGROK|ngrok/i.test(body) && !/webhook/i.test(body)) return { ok: false, message: offline };
   if (code === 401 || code === 403) return { ok: false, message: '金鑰不對（' + code + '），請檢查 N8N_KEY。' };
-  if (code === 404) return { ok: false, message: '找不到「' + name + '」（404）：n8n 上這支流程沒設 Active，或還沒加遠端觸發節點。' };
-  return { ok: false, message: '五樓電腦沒有正常回應（' + code + '）：確認電腦、n8n、ngrok 都有開。' };
+  if (code === 404) return { ok: false, message: '五樓電腦有開，但找不到「' + name + '」（404）：n8n 上這支流程沒設 Active，或還沒加遠端觸發節點。' };
+  return { ok: false, message: offline };
 }
 
 function remoteAddMenu_() {
