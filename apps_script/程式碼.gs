@@ -1,6 +1,6 @@
 /**
  * lumi 活動儀表板（Google 試算表 Apps Script）
- * 選單「lumi → 更新儀表板」；打開檔案時自動更新；切到「儀表板」分頁時自動更新（5 分鐘內最多一次）。
+ * 選單「lumi → 更新儀表板」；打開檔案時自動更新；切到「儀表板」分頁時自動更新（2 分鐘內最多一次）。
  * 只新增／改寫「儀表板」「投廣週報」「優惠規劃（參考）」「儀表板設定」分頁，不動「活動主檔」的欄位（n8n lumi 06 照常運作）。
  * 規則編號見解題計畫書第二節 R01–R38。
  */
@@ -15,7 +15,7 @@ var PLAN_SEED = {"plan":[["編號","優惠名稱","優惠類型","開始日","�
 function onOpen(e) {
   SpreadsheetApp.getUi().createMenu('lumi')
     .addItem('更新儀表板', 'refreshDashboard')
-    .addItem('從 GitHub 更新投廣週報', 'rebuildDataTabs')
+    .addItem('從 GitHub 更新週報與加碼追蹤', 'rebuildDataTabs')
     .addToUi();
   remoteAddMenu_();
   try { refresh_(); } catch (err) { console.error(err); }
@@ -48,8 +48,9 @@ function refreshDashboard() {
 function rebuildDataTabs() {
   // 立刻從 GitHub 讀最新的 Python 週報（略過 10 分鐘快取），再更新儀表板
   syncWeekFromGithub_(true);
+  try { syncScaleFromGithub_(true); } catch (err) { console.warn('加碼追蹤同步：' + err.message); }
   refresh_();
-  SpreadsheetApp.getActive().toast('已從 GitHub 更新投廣週報', 'lumi', 3);
+  SpreadsheetApp.getActive().toast('已從 GitHub 更新週報與加碼追蹤', 'lumi', 3);
 }
 
 /* ---------------- 主流程 ---------------- */
@@ -63,6 +64,7 @@ function refreshLocked_() {
   var ss = SpreadsheetApp.getActive();
   writeSeedTabs_(false);
   try { syncWeekFromGithub_(false); } catch (err) { console.warn('週報同步：' + err.message); }
+  try { syncScaleFromGithub_(false); } catch (err) { console.warn('加碼追蹤同步：' + err.message); }
   var cfg = readSettings_(ss);
   var master = readMaster_(ss);
   var plan = readTable_(ss.getSheetByName(PLAN), '編號');
@@ -488,7 +490,8 @@ function readCoupon_(ss) {
     row.forEach(function (c) {
       var s = String(c);
       if (s.indexOf('異常') >= 0 && s.length > 6) {
-        var codeHit = res.rows.filter(function (x) { return s.indexOf(x.code) >= 0; })[0];
+        var codeHit = res.rows.filter(function (x) { return s.indexOf(x.code) >= 0; })[0] ||
+          res.rows.filter(function (x) { var k = x.code.replace(/^lumi/, ''); return k && s.indexOf(k) >= 0; })[0]; // 說明只寫「生日禮碼」也對得上 lumi生日禮（R18）
         var m = s.match(/(lumi[^\s，,（(、]+)/);
         res.anomalies.push({ code: codeHit ? codeHit.code : (m ? m[1] : '—'), text: s.replace(/^異常提醒[:：]\s*/, '') });
       }
@@ -574,6 +577,28 @@ function syncWeekFromGithub_(force) {
 }
 
 /** 主管摘要裡「■ 新增素材建議」底下的每一條（・開頭） */
+/** 加碼追蹤（逐字稿 8:45）：讀 GitHub 上 Python scale_monitor.py 產出的 加碼追蹤_<今天>.xlsx，寫進「加碼追蹤」分頁 */
+function syncScaleFromGithub_(force) {
+  var cache = CacheService.getDocumentCache();
+  if (!force && cache.get('lumi_scale_sync')) return;
+  var ss = SpreadsheetApp.getActive();
+  var name = '加碼追蹤_' + fmtDate_(readSettings_(ss).today) + '.xlsx';
+  var res = UrlFetchApp.fetch(GH_RAW + encodeURIComponent(name), { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('GitHub 找不到 ' + name + '（' + res.getResponseCode() + '），沿用分頁現有資料');
+  var book = readXlsx_(res.getBlob());
+  var rows = book[Object.keys(book)[0]] || [];
+  rows = rows.filter(function (r) { return r.join('') !== ''; });
+  if (rows.length < 1 || rows[0].indexOf('狀態') < 0) throw new Error(name + ' 格式不符（找不到「狀態」欄）');
+  var width = Math.max.apply(null, rows.map(function (r) { return r.length; }));
+  var grid = rows.map(function (r) { var x = r.slice(); while (x.length < width) x.push(''); return x; });
+  var sh = ss.getSheetByName('加碼追蹤') || ss.insertSheet('加碼追蹤');
+  sh.clear();
+  sh.getRange(1, 1, grid.length, width).setValues(grid);
+  sh.getRange(1, 1, 1, width).setFontWeight('bold').setBackground('#e8eaed');
+  sh.setFrozenRows(1);
+  cache.put('lumi_scale_sync', '1', WEEK_SYNC_SEC);
+}
+
 function suggestLines_(rows) {
   var out = [], on = false;
   rows.forEach(function (r) {
