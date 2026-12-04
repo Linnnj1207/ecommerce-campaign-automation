@@ -64,31 +64,6 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "http://127.0.0.1:8791/jobs/approval-status",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "options": {
-          "timeout": 490000
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
-      "id": "ea401edf-c3bc-4b24-bd96-27110ae99a6f",
-      "name": "審核狀態檢查",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        480,
-        0
-      ]
-    },
-    {
-      "parameters": {
         "conditions": {
           "options": {
             "caseSensitive": true,
@@ -116,7 +91,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        720,
+        960,
         0
       ]
     },
@@ -141,7 +116,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        960,
+        1200,
         0
       ]
     },
@@ -167,7 +142,7 @@
       "typeVersion": 4.2,
       "position": [
         1200,
-        0
+        300
       ]
     },
     {
@@ -216,8 +191,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1440,
-        300
+        1680,
+        0
       ]
     },
     {
@@ -241,7 +216,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1200,
+        1680,
         300
       ]
     },
@@ -266,7 +241,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        960,
+        1440,
         300
       ]
     },
@@ -291,7 +266,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        720,
+        960,
         300
       ]
     },
@@ -316,7 +291,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        480,
+        720,
         300
       ]
     },
@@ -341,24 +316,98 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        240,
+        480,
         300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/approval-status",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "ea401edf-c3bc-4b24-bd96-27110ae99a6f",
+      "name": "本機提案檔審核狀態（備援）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc/values/{{ encodeURIComponent('活動主檔!A1:ZZ') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      },
+      "id": "5b7d2c1e-8a40-4f6e-9d1a-3c2f7e9a0b11",
+      "name": "讀活動主檔審核狀態（lumi 06 回寫）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// R05、R08：審核狀態以 Google 活動主檔為準（lumi 06 LINE 核准後回寫「審核通過」）。\n// 試算表讀不到（例如 Google 登入過期）時，改用本機提案檔的審核狀態，流程不中斷。\nconst sheet = $json || {};\nconst rows = Array.isArray(sheet.values) ? sheet.values : [];\nconst h = rows.findIndex(r => (r || []).some(c => String(c).trim() === '活動編號'));\nconst head = (rows[h] || []).map(x => String(x).trim());\nconst col = n => head.indexOf(n);\nif (h >= 0 && col('審核狀態') >= 0) {\n  const list = rows.slice(h + 1)\n    .map(r => ({ 提案: String((r || [])[col('活動編號')] ?? '').trim(),\n                 活動: col('活動名稱') >= 0 ? String(r[col('活動名稱')] ?? '').trim() : '',\n                 審核狀態: String((r || [])[col('審核狀態')] ?? '').trim(),\n                 核准版本: col('核准版本') >= 0 ? String(r[col('核准版本')] ?? '').trim() : '' }))\n    .filter(r => r.提案);\n  const approved = list.filter(r => r.審核狀態 === '審核通過');\n  return [{ json: { source: 'Google 活動主檔', approved_count: approved.length, approved,\n                    blocked: list.filter(r => r.審核狀態 !== '審核通過') } }];\n}\nconst local = $('本機提案檔審核狀態（備援）').first().json;\nreturn [{ json: { ...local, source: '本機提案檔（活動主檔讀取失敗）',\n                  sheet_error: sheet.error ? (sheet.error.message || String(sheet.error)) : '找不到「活動編號」或「審核狀態」欄' } }];\n"
+      },
+      "id": "9e3f1a2b-6c7d-4e8f-a0b1-c2d3e4f5a6b7",
+      "name": "審核狀態檢查",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
       ]
     }
   ],
   "connections": {
-    "手動執行": {
+    "① 12 月活動提案": {
       "main": [
         [
           {
-            "node": "① 12 月活動提案",
+            "node": "本機提案檔審核狀態（備援）",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "① 12 月活動提案": {
+    "本機提案檔審核狀態（備援）": {
+      "main": [
+        [
+          {
+            "node": "讀活動主檔審核狀態（lumi 06 回寫）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀活動主檔審核狀態（lumi 06 回寫）": {
       "main": [
         [
           {
@@ -393,17 +442,6 @@
       ]
     },
     "② 12 月優惠碼": {
-      "main": [
-        [
-          {
-            "node": "③ 10 月優惠碼成效",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "③ 10 月優惠碼成效": {
       "main": [
         [
           {
@@ -451,6 +489,17 @@
       "main": [
         [
           {
+            "node": "③ 10 月優惠碼成效",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "③ 10 月優惠碼成效": {
+      "main": [
+        [
+          {
             "node": "更新本機儀表板資料",
             "type": "main",
             "index": 0
@@ -474,6 +523,17 @@
         [
           {
             "node": "五項產出彙整",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "手動執行": {
+      "main": [
+        [
+          {
+            "node": "① 12 月活動提案",
             "type": "main",
             "index": 0
           }

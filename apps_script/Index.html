@@ -127,7 +127,7 @@ function runN8n(job, b){
 function load(noCache,refresh){
   var btn=document.getElementById('btn'); btn.disabled=true; btn.textContent=refresh?'更新中…':'讀取中…';
   document.getElementById('sub').textContent = refresh?'重新計算儀表板中…':'讀取中…';
-  google.script.run.withSuccessHandler(function(d){render(d);btn.disabled=false;btn.textContent='🔄 立即更新';}).withFailureHandler(function(e){
+  google.script.run.withSuccessHandler(function(d){render(d);btn.disabled=false;btn.textContent='🔄 立即更新';openFromUrl();}).withFailureHandler(function(e){
     btn.disabled=false;btn.textContent='🔄 立即更新';
     document.getElementById('app').innerHTML = '<div class="err">讀取失敗：'+esc(e.message)+'</div>';
   }).webGetData(!!noCache,!!refresh);
@@ -385,6 +385,16 @@ function card(c,i){
   return '<div class="camp" id="c'+i+'"><div class="camp-head" onclick="toggle('+i+')">'+
     '<div><div class="nm">'+esc(c.name)+'</div><div class="meta">'+esc(c.id)+'｜'+esc(c.period)+'｜'+esc(c.platforms)+'</div></div>'+
     '<div class="steps">'+st+'</div><div class="chev">›</div></div><div class="detail" id="d'+i+'"></div></div>';
+}
+/* LINE 通知連結帶 ?id=D261204：讀完資料後自動展開那一檔活動並捲過去 */
+var URL_ID=null;
+try{ google.script.url.getLocation(function(l){ URL_ID=(l.parameter&&l.parameter.id)||null; if(DATA) openFromUrl(); }); }catch(e){}
+function openFromUrl(){
+  if(!URL_ID||!DATA) return;
+  var i=DATA.campaigns.map(function(x){return x.id}).indexOf(URL_ID); URL_ID=null;
+  if(i<0) return;
+  var el=document.getElementById('c'+i); if(!el.classList.contains('open')) toggle(i);
+  el.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function toggle(i){
   var el=document.getElementById('c'+i), d=document.getElementById('d'+i);
