@@ -183,7 +183,7 @@ function render(d){
 
   h+=couponBlock(d.coupons);
   // ③ 之後的段落：照組員儀表板內容，用同一套樣式顯示
-  secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)) return; h+=section(x); if(/投廣週報/.test(x.title)) h+='<div id="scale-wrap">'+scaleBlock(d)+'</div>'; if(/真的有賺/.test(x.title)) h+=rankBlock(d); });
+  secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)) return; h+=section(x); if(/投廣週報/.test(x.title)) h+=detailBlock(d)+'<div id="scale-wrap">'+scaleBlock(d)+'</div>'; if(/真的有賺/.test(x.title)) h+=rankBlock(d); });
   h+='<p class="muted" style="margin-top:28px;font-size:12.5px">資料來源：活動主檔（LINE 審核由 n8n 回寫）、「儀表板」分頁（'+esc((d.dash&&d.dash.updated)||'')+'）；提案明細、文案、腳本與素材讀自 <a href="'+d.repo+'">GitHub 專案</a> 的系統產出。本頁只讀不寫。</p>';
   document.getElementById('app').innerHTML=h;
   buildToc();
@@ -279,6 +279,25 @@ function decide(idx,dec){
     .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; document.querySelectorAll('#dc-'+idx+' button').forEach(function(b){b.disabled=false}); })
     .webDecide(k.week,k.platform,k.ad,k.sug,dec,note,(document.getElementById('bf-'+idx)||{}).value||'',(document.getElementById('bt-'+idx)||{}).value||'');
 }
+/* 全部素材明細：主管看重點與建議就好，明細給行銷自己看（逐字稿 9:39、7:50） */
+function detailBlock(d){
+var w=d.week||{}, hd=w.detailHead||[], rows=w.detail||[];
+if(!rows.length) return '';
+var keep=['平台','素材','標籤','建議','花費','購買數','CPA','ROAS','CTR','上週 ROAS','好友加入數','數據依據與條件'].filter(function(k){return hd.indexOf(k)>=0});
+var money=/^(花費|CPA)$/;
+var h='<details class="sec"><summary style="cursor:pointer;color:var(--brand);font-weight:600">📋 全部素材明細（'+rows.length+' 支，給行銷看；主管看上面的重點與建議即可，R37）</summary><div style="overflow-x:auto;margin-top:10px"><table><tr>'+keep.map(function(k){return '<th style="white-space:nowrap">'+esc(k)+'</th>'}).join('')+'</tr>';
+rows.forEach(function(r){
+h+='<tr>'+keep.map(function(k){
+var v=r[hd.indexOf(k)]||'';
+if(k==='標籤'||k==='建議') return '<td style="white-space:nowrap">'+badge(v)+'</td>';
+if(k==='數據依據與條件') return '<td style="min-width:320px">'+esc(v)+'</td>';
+if(k==='上週 ROAS'&&v!==''&&!isNaN(Number(v))) return '<td>'+Number(v).toFixed(2)+'</td>';
+if(money.test(k)&&v!=='') return '<td style="white-space:nowrap">$'+num(v)+'</td>';
+return '<td style="white-space:nowrap">'+esc(v)+'</td>';
+}).join('')+'</tr>';
+});
+return h+'</table></div><div class="note">購買數與購買金額為各平台後台自行回報（R29）；新投放素材不與上週比較（R30）</div></details>';
+}
 function rankBlock(d){
   var h='<h2>🏷 哪種活動真的有賺 <small>R38｜補上「活動類型」排行，給下個月提案參考｜只算已完成訂單</small></h2><div class="sec">';
   var t=d.rankType;
@@ -355,7 +374,7 @@ function section(x){
     if(!head){ head=r; close(); keep=colsWithData(x.rows,x.rows.indexOf(r));
       decideTbl=(r[0]==='建議');
       h+='<table><tr>'+keep.map(function(i){return '<th>'+esc(r[i]||'')+'</th>'}).join('')+(decideTbl?'<th>行銷決定（R28）</th>':'')+'</tr>'; open=true; return; }
-    h+='<tr>'+keep.map(function(i){var c=r[i]||''; return '<td>'+(i===0?badge(c):esc(c))+'</td>'}).join('')+(decideTbl?'<td style="min-width:170px">'+decideCell(x,head,r)+'</td>':'')+'</tr>';
+    h+='<tr>'+keep.map(function(i){var c=r[i]||''; return '<td>'+(i===0?badge(c):esc(c))+'</td>'}).join('')+(decideTbl?'<td style="min-width:170px">'+(/^👥/.test(r[0]||'')?'<span class="muted" style="font-size:12px">看好友加入數，不調整預算（R35）</span>':decideCell(x,head,r))+'</td>':'')+'</tr>';
   });
   close();
   if(x.charts&&x.charts.length) h+='<div class="charts">'+x.charts.map(function(u){return '<img src="'+u+'">'}).join('')+'</div>';
@@ -430,7 +449,15 @@ function submitAsk(id,next,st){
   var b=document.getElementById('sb-'+id), m=document.getElementById('sm-'+id);
   var note=(document.getElementById('note-'+id)||{}).value||'';
   if(st==='退回'&&!note.trim()){ m.textContent='請先寫這版改了什麼'; return; }
-  if(!b.dataset.sure){ b.dataset.sure=1; b.textContent='確定送出 '+next+'？再按一次'; m.textContent='送出後會推給主管在 LINE 審核'; return; }
+  if(!b.dataset.sure){
+var c=findC(id), wm=String((c&&c.proposal&&c.proposal.worstMargin)||''), mv=parseFloat(wm), g=Math.round(((DATA&&DATA.greenMargin)||0.3)*100);
+if(!isNaN(mv)&&wm.indexOf('%')<0&&Math.abs(mv)<=1) mv=mv*100;
+if(!isNaN(mv)&&mv<0){ m.style.color='var(--bad)'; m.textContent='最慘疊加毛利 '+wm+'，會賠錢，不能送審（R06）。請先調整優惠並重算毛利'; return; }
+b.dataset.sure=1; b.textContent='確定送出 '+next+'？再按一次';
+var warn=(!isNaN(mv)&&mv<g)?'⚠ 最慘疊加毛利 '+wm+'，低於 '+g+'%（黃燈），需主管特別確認；毛利偏低的提案容易被退回，確定不先調整優惠嗎？':'';
+m.style.color=warn?'var(--warn)':'';
+m.textContent=warn+(warn?' ':'')+'送出後會推給主管在 LINE 審核'+(st==='退回'?'。如果改了優惠內容，毛利要先重算':'');
+return; }
   b.disabled=true; b.textContent='送出中…';
   google.script.run.withSuccessHandler(function(d){ render(d); var i=d.campaigns.map(function(x){return x.id}).indexOf(id); if(i>=0) toggle(i); })
     .withFailureHandler(function(e){ b.disabled=false; delete b.dataset.sure; b.textContent='再試一次'; m.textContent='失敗：'+e.message; })
