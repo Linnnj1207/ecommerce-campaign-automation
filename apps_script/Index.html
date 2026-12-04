@@ -184,7 +184,7 @@ function render(d){
   h+=couponBlock(d.coupons);
   // ③ 之後的段落：照組員儀表板內容，用同一套樣式顯示
   secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)) return; h+=section(x); if(/投廣週報/.test(x.title)) h+=detailBlock(d)+'<div id="scale-wrap">'+scaleBlock(d)+'</div>'; if(/真的有賺/.test(x.title)) h+=rankBlock(d); });
-  h+='<p class="muted" style="margin-top:28px;font-size:12.5px">資料來源：活動主檔（LINE 審核由 n8n 回寫）、「儀表板」分頁（'+esc((d.dash&&d.dash.updated)||'')+'）；提案明細、文案、腳本與素材讀自 <a href="'+d.repo+'">GitHub 專案</a> 的系統產出。本頁只讀不寫。</p>';
+  h+='<p class="muted" style="margin-top:28px;font-size:12.5px">資料來源：活動主檔（LINE 審核由 n8n 回寫）、「儀表板」分頁（'+esc((d.dash&&d.dash.updated)||'')+'）；提案明細、文案、腳本與素材讀自 <a href="'+d.repo+'">GitHub 專案</a> 的系統產出。送審、投放決定、腳本與文案修改會寫進試算表對應的紀錄分頁，其餘只讀。</p>';
   document.getElementById('app').innerHTML=h;
   buildToc();
 }
@@ -331,7 +331,7 @@ function scaleBlock(d){
     d.scale.rows.forEach(function(r){ h+='<tr>'+r.map(function(c,i){
       var cls=c==='回原預算'?'bad':c==='維持加碼'?'ok':'warn';
       return '<td>'+(i===si?'<span class="badge '+cls+'">'+esc(c)+'</span>':esc(c))+'</td>'}).join('')+'</tr>'; });
-    h+='</table><div class="note">每天由 n8n 執行 scale_monitor.py 後寫入「加碼追蹤」分頁</div>';
+    h+='</table><div class="note">每天由 Python（scale_monitor.py）判斷，網頁從 GitHub 讀入「加碼追蹤」分頁（R33：加碼後連續兩天 CPA 高於整體平均就回原預算）</div>';
   } else {
     var dec=d.decisions||{}, list=Object.keys(dec).map(function(k){return dec[k]}).filter(function(x){return x.decision==='採納'&&/加碼/.test(x.suggestion)});
     if(list.length){
