@@ -6,6 +6,11 @@ __pycache__/
 outputs/*
 !outputs/.gitkeep
 !outputs/素材_*/
+# 活動網頁（Apps Script）從 GitHub 讀這幾份 Python 報表，取代程式碼.gs 裡的 SEED
+!outputs/投廣週報_*.xlsx
+!outputs/優惠碼設定_*.xlsx
+!outputs/2026年優惠規劃_更新.xlsx
+!outputs/加碼追蹤_*.xlsx
 # 加旁白時的暫存檔（中途失敗會留下來）
 outputs/素材_*/_audio_tmp/
 ~$*.xlsx
