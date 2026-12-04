@@ -76,7 +76,7 @@ function refreshLocked_() {
   sectionKpi_(d, master, week);
   sectionProgress_(d, master, plan, today);
   sectionRisk_(d, master, plan, coupon, cfg);
-  sectionWeek_(d, week);
+  sectionWeek_(d, week, today);
   sectionCoupon_(d, coupon, plan);
   var chartData = sectionProfit_(d, week, coupon, plan, cfg);
   chartData.plat = week.platforms.map(function (p) { return [p['平台'], Number(p['ROAS']) || 0, Number((week.overallMap['導購 廣告投資報酬率 ROAS'] || {}).cur) || 0]; });
@@ -240,55 +240,108 @@ function sectionRisk_(d, m, plan, coupon, cfg) {
 }
 
 /* ---------------- ④ 投廣週報摘要 ---------------- */
-function sectionWeek_(d, week) {
+// 順序照逐字稿 7:19：整體 → 各平台比較與預算挪移 → 本週新投放與需觀察 → 調整建議；另附本週一到今天參考（6:47）
+function sectionWeek_(d, week, today) {
   d.section('④ 投廣週報摘要 ' + (week.period || ''), 'R26–R37｜詳見「' + WEEK + '」分頁');
   if (!week.overall.length) { d.note('找不到「' + WEEK + '」分頁資料'); return; }
-  d.row(['整體（導購）', '本週', '上週', '變化', '', '平台', '花費', '購買數', 'ROAS', '判讀'], 'label');
+  var g = function (k) { return week.overallMap[k] || {}; };
+  var allRoas = Number(g('導購 廣告投資報酬率 ROAS').cur) || 0;
+  var MIN_BUY = 50; // 量門檻：本週購買 ≥ 50 筆，同 R32 加碼條件
+  var plats = week.platforms.slice().sort(function (a, b) { return (Number(b['ROAS']) || 0) - (Number(a['ROAS']) || 0); });
+  var best = plats.filter(function (p) { return Number(p['ROAS']) > allRoas && Number(p['購買數']) >= MIN_BUY; })[0] || null;
+  var verdictOf = function (p) {
+    var r = Number(p['ROAS']) || 0, prev = Number(p['上週 ROAS']) || 0;
+    if (r < 1) return 'ROAS < 1，建議挪出預算';
+    if (best && p === best) return '最划算，可承接挪移預算';
+    if (r > allRoas && (Number(p['購買數']) || 0) < MIN_BUY) return '效率高但量小';
+    if (prev && r < prev * 0.8) return '比上週明顯下滑';
+    return '';
+  };
+  d.row(['整體（導購）', '本週', '上週', '變化', '平台', '花費', '購買數', 'CPA', 'ROAS', '判讀'], 'label');
   var keys = ['導購 花費', '導購 購買數', '導購 每筆購買成本 CPA', '導購 廣告投資報酬率 ROAS', '導購 點擊率 CTR'];
   var fm = { '導購 花費': '$#,##0', '導購 購買數': '#,##0', '導購 每筆購買成本 CPA': '$#,##0', '導購 廣告投資報酬率 ROAS': '0.00' };
-  var plats = week.platforms.slice().sort(function (a, b) { return (b['ROAS'] || 0) - (a['ROAS'] || 0); });
   var n = Math.max(keys.length, plats.length);
   for (var i = 0; i < n; i++) {
-    var k = keys[i], o = k ? week.overallMap[k] || {} : null, p = plats[i];
-    var verdict = '';
-    if (p) verdict = p['ROAS'] < 1 ? 'ROAS < 1，建議挪出預算' : (i === 0 ? '最划算，可承接挪移預算' : (p['上週 ROAS'] && p['ROAS'] < p['上週 ROAS'] * 0.8 ? '比上週明顯下滑' : ''));
+    var k = keys[i], o = k ? g(k) : null, p = plats[i];
     var f = {};
     if (k) { f[1] = fm[k] || '0.00%'; f[2] = fm[k] || '0.00%'; f[3] = '+0.0%;-0.0%'; }
-    f[6] = '$#,##0'; f[7] = '#,##0'; f[8] = '0.00';
-    d.row([k ? k.replace('導購 ', '') : '', o ? num_(o.cur) : '', o ? num_(o.prev) : '', o ? o.chg : '', '',
-      p ? p['平台'] : '', p ? p['花費'] : '', p ? p['購買數'] : '', p ? p['ROAS'] : '', verdict], 'plain', f);
+    f[5] = '$#,##0'; f[6] = '#,##0'; f[7] = '$#,##0'; f[8] = '0.00';
+    d.row([k ? k.replace('導購 ', '') : '', o ? num_(o.cur) : '', o ? num_(o.prev) : '', o ? o.chg : '',
+      p ? p['平台'] : '', p ? p['花費'] : '', p ? p['購買數'] : '', p ? p['CPA'] : '', p ? p['ROAS'] : '', p ? verdictOf(p) : ''], 'plain', f);
   }
-  // 建議
+  // 下週預算挪移建議（逐字稿 7:19「下週預算要不要在平台之間挪」）
+  var outs = plats.filter(function (p) { return (Number(p['ROAS']) || 0) < 1; });
+  var smalls = plats.filter(function (p) { return verdictOf(p) === '效率高但量小'; });
+  var move;
+  if (outs.length && best) {
+    move = '下週預算挪移建議：' + outs.map(function (p) { return p['平台'] + '（ROAS ' + (Number(p['ROAS']) || 0).toFixed(2) + '）'; }).join('、') +
+      ' → ' + best['平台'] + '（ROAS ' + (Number(best['ROAS']) || 0).toFixed(2) + '、購買 ' + best['購買數'] + ' 筆）';
+  } else if (best) {
+    move = '下週預算挪移建議：沒有 ROAS < 1 的平台，先不挪移；要加預算時優先 ' + best['平台'];
+  } else {
+    move = '下週預算挪移建議：沒有同時符合「ROAS 高於整體、購買 ≥ ' + MIN_BUY + ' 筆」的平台，先不挪移';
+  }
+  if (smalls.length) move += '。' + smalls.map(function (p) { return p['平台']; }).join('、') + ' 效率高但量小，可小額測試加量';
+  d.note(move + '。量門檻：本週購買 ≥ ' + MIN_BUY + ' 筆（同 R32）');
+  // 本週新投放與需觀察（逐字稿 7:19、8:27）
+  d.row(['本週新投放與需觀察（不與上週比較，R30、R31）', '', '', '', '', '', '', '', '', ''], 'sub');
+  var fresh = week.detail.filter(function (r) { return r['標籤'] === '新投放' || r['標籤'] === '需觀察'; });
+  if (fresh.length) {
+    d.row(['標籤', '平台', '素材', '說明', '', '', '', '花費', '購買數', 'ROAS'], 'label');
+    fresh.forEach(function (r) {
+      d.row([r['標籤'] === '需觀察' ? '👀 需觀察' : '🆕 新投放', r['平台'], r['素材'], r['數據依據與條件'], '', '', '', r['花費'], r['購買數'], r['ROAS']],
+        'risk', { 7: '$#,##0', 8: '#,##0', 9: '0.00' }, { mergeFrom: 3, mergeTo: 6 });
+    });
+  } else {
+    d.note('本週沒有新投放的素材');
+  }
+  // 調整建議（只列加碼、暫停；需觀察已在上面獨立列出）
   d.row(['本週調整建議（加碼＋暫停合計 ≤ 3 支，R34）', '', '', '', '', '', '', '', '', ''], 'sub');
   d.row(['建議', '平台', '素材', '數據依據與停止／回復條件', '', '', '', '', '', '規則'], 'label');
   var acts = week.detail.filter(function (r) { return r['建議'] === '加碼' || r['建議'] === '暫停'; });
-  var watch = week.detail.filter(function (r) { return r['標籤'] === '需觀察'; });
-  acts.concat(watch).forEach(function (r) {
-    var tag = r['建議'] === '加碼' ? '⬆ 加碼' : (r['建議'] === '暫停' ? '⏸ 暫停' : '👀 需觀察');
-    d.row([tag, r['平台'], r['素材'], r['數據依據與條件'], '', '', '', '', '', r['建議'] === '加碼' ? 'R32、R33' : (r['建議'] === '暫停' ? 'R28、R34' : 'R31')], 'risk', null, { mergeFrom: 3, mergeTo: 8 });
+  acts.forEach(function (r) {
+    var tag = r['建議'] === '加碼' ? '⬆ 加碼' : '⏸ 暫停';
+    d.row([tag, r['平台'], r['素材'], r['數據依據與條件'], '', '', '', '', '', r['建議'] === '加碼' ? 'R32、R33' : 'R28、R34'], 'risk', null, { mergeFrom: 3, mergeTo: 8 });
   });
   var friends = week.detail.filter(function (r) { return Number(r['好友加入數']) > 0; });
   friends.forEach(function (r) {
     d.row(['👥 加好友廣告另計', r['平台'], r['素材'], '花費 $' + fmtNum_(r['花費']) + '、好友加入 ' + r['好友加入數'] + ' 人、每位好友 $' + fmtNum_(Math.round(r['花費'] / r['好友加入數'])) + '；看好友數，不用購買判斷，不算進整體平均', '', '', '', '', '', 'R35'], 'risk', null, { mergeFrom: 3, mergeTo: 8 });
   });
+  // 本週一到今天參考（逐字稿 6:47：附上當作決策參考，不跟上週比）
+  if (week.ref && week.ref.length && today) {
+    var mon = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+    d.row(['本週一到今天（' + fmtMD_(mon) + '–' + fmtMD_(today) + '）參考數字，不與上週比較（R26）', '', '', '', '', '', '', '', '', ''], 'sub');
+    d.row(['平台', '花費', '購買數', 'CPA', 'ROAS', '', '', '', '', ''], 'label');
+    var rf = { 1: '$#,##0', 2: '#,##0', 3: '$#,##0', 4: '0.00' };
+    var tS = 0, tB = 0, tR = 0;
+    week.ref.forEach(function (p) {
+      var s = Number(p['花費']) || 0, b = Number(p['購買數']) || 0, rv = Number(p['購買金額']) || 0;
+      tS += s; tB += b; tR += rv;
+      d.row([p['平台'], s, b, p['CPA'], p['ROAS'], '', '', '', '', ''], 'plain', rf);
+    });
+    d.row(['合計', tS, tB, tB ? Math.round(tS / tB) : '', tS ? Math.round(tR / tS * 100) / 100 : '', '', '', '', '', ''], 'plain', rf);
+  }
   d.note('購買數與購買金額為各平台後台自行回報（R29）。新投放素材不與上週比較（R30）。完整明細給行銷看，見「' + WEEK + '」分頁（R37）');
 }
 
 /* ---------------- ⑤ 優惠碼成效 ---------------- */
+// 逐字稿 5:29：每個碼用了幾次、帶來多少業績、扣掉折扣跟成本還賺多少；KOC 碼算分潤
 function sectionCoupon_(d, coupon, plan) {
   d.section('⑤ 上月優惠碼成效' + (coupon.sheetName ? '（' + coupon.sheetName + '）' : ''), 'R11 一碼一活動｜R15 對帳｜R18 次數業績毛利｜R19 KOC 分潤');
   if (!coupon.rows.length) { d.note('找不到優惠碼成效分頁'); return; }
-  d.row(['優惠碼', '對應活動', '使用訂單', '完成訂單', '業績（實付）', 'KOC 分潤', '扣分潤後毛利', '毛利率', '取消／退貨', '異常'], 'label');
+  d.row(['優惠碼', '對應活動', '使用／完成（取消／退貨）', '業績（實付）', '碼折抵', '商品成本', 'KOC 分潤', '扣分潤後毛利', '毛利率', '異常'], 'label');
   var byCode = {};
   plan.rows.forEach(function (p) { if (p['代碼／前綴']) byCode[p['代碼／前綴']] = p; });
   coupon.rows.forEach(function (c) {
     var p = byCode[c.code];
     var anom = coupon.anomalies.filter(function (a) { return a.code === c.code; }).length;
-    d.row([c.code, p ? p['編號'] + ' ' + p['優惠名稱'] : '（規劃表查無此碼）', c.used, c.done, c.revenue, c.koc, c.net,
-      c.revenue ? c.net / c.revenue : '', (c.cancel || 0) + '／' + (c.ret || 0), anom ? '🔴 ' + anom + ' 筆' : '—'],
-      'plain', { 4: '$#,##0', 5: '$#,##0', 6: '$#,##0', 7: '0.0%' });
+    var cnt = (Number(c.used) || 0) + '／' + (Number(c.done) || 0) + '（' + (Number(c.cancel) || 0) + '／' + (Number(c.ret) || 0) + '）';
+    d.row([c.code, p ? p['編號'] + ' ' + p['優惠名稱'] : '（規劃表查無此碼）', cnt, c.revenue, c.disc, c.cost, c.koc, c.net,
+      c.revenue ? c.net / c.revenue : '', anom ? '🔴 ' + anom + ' 筆' : '—'],
+      'plain', { 3: '$#,##0', 4: '$#,##0', 5: '$#,##0', 6: '$#,##0', 7: '$#,##0', 8: '0.0%' });
   });
-  d.note('業績、成本、毛利只計「已完成」訂單；KOC 分潤＝完成訂單實付 × 10%，取消、退貨不算（R19）');
+  d.note('業績、折抵、成本、分潤與毛利只計「已完成」訂單；KOC 分潤＝完成訂單實付 × 10%，取消、退貨不算（R18、R19）');
 }
 
 /* ---------------- ⑥ 什麼真的有賺 ---------------- */
@@ -393,6 +446,7 @@ function readWeek_(sh) {
   });
   res.platforms = block('【各平台】');
   res.detail = block('【素材明細】');
+  res.ref = block('【本週至今參考（不比較）】'); // 本週一到今天參考（R26）
   return res;
 }
 
@@ -409,12 +463,13 @@ function readCoupon_(ss) {
   var col = function (names) { for (var k = 0; k < names.length; k++) { var j = head.indexOf(names[k]); if (j >= 0) return j; } return -1; };
   var cUsed = col(['使用訂單數', '使用次數']), cDone = col(['完成訂單數', '完成訂單']), cCancel = col(['取消訂單數', '取消']),
     cRet = col(['退貨訂單數', '退貨']), cRev = col(['業績（實付）', '業績（完成實付）']), cKoc = col(['KOC 分潤']),
-    cNet = col(['扣分潤後毛利', '淨毛利']);
+    cNet = col(['扣分潤後毛利', '淨毛利']), cDisc = col(['碼折抵', '折抵']), cCost = col(['商品成本', '成本']);
   for (var r = h + 1; r < v.length; r++) {
     var code = String(v[r][0]).trim();
     if (!code || code === '合計' || code.indexOf('lumi') !== 0) { if (!code || code === '合計') break; continue; }
     res.rows.push({ code: code, used: v[r][cUsed], done: v[r][cDone], cancel: cCancel >= 0 ? v[r][cCancel] : '', ret: cRet >= 0 ? v[r][cRet] : '',
-      revenue: Number(v[r][cRev]) || 0, koc: Number(v[r][cKoc]) || 0, net: Number(v[r][cNet]) || 0 });
+      revenue: Number(v[r][cRev]) || 0, koc: Number(v[r][cKoc]) || 0, net: Number(v[r][cNet]) || 0,
+ disc: cDisc >= 0 ? Number(v[r][cDisc]) || 0 : '', cost: cCost >= 0 ? Number(v[r][cCost]) || 0 : '' });
   }
   v.forEach(function (row) {
     row.forEach(function (c) {
