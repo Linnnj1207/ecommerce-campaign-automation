@@ -9,14 +9,16 @@
     python src/creative_gen.py compose --month 2026-12
 
     圖片來源：依「生圖提示詞」在 AI Studio／Google Flow 生成後，存成
-        outputs/素材_2026-12/原圖/D261202_方圖.png、D261202_直圖.png
+        outputs/素材_2026-12/原圖/D261202_v1_方圖.png、D261202_v1_直圖.png
+    （檔名中間是活動主檔的「核准版本」；沒版本號的舊原圖仍可讀）
     （jpg 也可以）。還沒放圖時會用提案主色當底，先看版型。
 
 產出（outputs/素材_2026-12/）：
 - 文案_2026-12.xlsx         各平台文案（行銷改這份）
 - 生圖提示詞_2026-12.md     每檔：模特參考圖 → 方圖 → 直圖，同一位模特（R23）
 - 腳本_D2612xx.md           投短影音的活動先出腳本（R24），行銷改完把「狀態：待確認」改成「狀態：已確認」才做影片
-- 成品/D2612xx_方圖.png、D2612xx_直圖.png
+- 成品/D2612xx_v1_方圖.png、D2612xx_v1_直圖.png、D2612xx_v1_短影音.mp4（檔名含核准版本，R05）
+- 成品/舊版/                  改版後的舊版素材搬到這裡，不刪、不覆蓋，不可再用
 """
 from __future__ import annotations
 
@@ -62,6 +64,60 @@ def load_approved(path: Path, month: str) -> tuple[pd.DataFrame, list[str]]:
     skipped.extend(f"{r.提案編號} {r.活動名稱}：缺少通過檢核的優惠碼，請先執行產碼"
                    for r in approved[blocked].itertuples())
     return approved[~blocked], skipped
+
+
+def apply_versions(approved: pd.DataFrame, overrides: str | None) -> pd.DataFrame:
+    """R05：素材綁定活動主檔的「核准版本」。
+
+    來源優先順序：--versions D261203=v2 → 提案 CSV 的「核准版本」欄 → v1
+    （主檔規則：第一次送審版本空白即為 v1，退回再送才會 +1）。
+    """
+    approved = approved.copy()
+    col = approved["核准版本"] if "核准版本" in approved else pd.Series("", index=approved.index)
+    approved["核准版本"] = col.fillna("").astype(str).str.strip().str.lower()
+    for item in filter(None, (overrides or "").split(",")):
+        pid, _, ver = item.partition("=")
+        approved.loc[approved["提案編號"] == pid.strip(), "核准版本"] = ver.strip().lower()
+    blank = approved["核准版本"].eq("")
+    if blank.any():
+        print("提醒：" + "、".join(approved.loc[blank, "提案編號"]) + " 沒有核准版本，視為 v1")
+        approved.loc[blank, "核准版本"] = "v1"
+    bad = ~approved["核准版本"].str.fullmatch(r"v\d+")
+    if bad.any():
+        raise SystemExit("核准版本格式要像 v1、v2：" + "、".join(
+            f"{r.提案編號}={r.核准版本}" for r in approved[bad].itertuples()))
+    return approved
+
+
+def tag(r: dict) -> str:
+    """素材檔名前綴：提案編號_核准版本，例如 D261203_v1。"""
+    return f"{r['提案編號']}_{r['核准版本']}"
+
+
+VERSIONED = re.compile(r"^(D\d+)_(v\d+)_")
+
+
+def archive_old(dst: Path, r: dict) -> list[str]:
+    """把同一檔、不是目前核准版本的成品搬到 成品/舊版/，不刪、不覆蓋。
+
+    沒有版本號的舊檔名（D261203_方圖.png）展示網頁還在讀，先留在原處。
+    """
+    moved = []
+    old = dst / "舊版"
+    for p in sorted(dst.glob(f"{r['提案編號']}_v*_*")):
+        m = VERSIONED.match(p.name)
+        if not p.is_file() or not m or m[2] == r["核准版本"]:
+            continue
+        old.mkdir(exist_ok=True)
+        target, n = old / p.name, 2
+        while target.exists():  # 舊版資料夾已有同名檔：加序號，不覆蓋
+            target = old / f"{p.stem}_{n}{p.suffix}"
+            n += 1
+        p.rename(target)
+        moved.append(f"{p.name} → 舊版/{target.name}")
+    for m in moved:
+        print(f"  已作廢：{m}")
+    return moved
 
 
 # ============================================================
@@ -173,12 +229,12 @@ def write_copy(creatives: list[dict], approved: pd.DataFrame, folder: Path, mont
         r = info.get(c.get("提案編號"))
         if r is None:
             continue
-        pid = r["提案編號"]
-        md += [f"\n## {pid} {r['活動名稱']}\n",
+        pid, t = r["提案編號"], tag(r)
+        md += [f"\n## {pid} {r['活動名稱']}（核准版本 {r['核准版本']}）\n",
                f"色系：{r['排版色系參考']}\n\n模特：{r['模特參考']}\n",
-               f"### 1. 模特參考圖 → 存成 `{pid}_模特`（比例 3:4）\n```\n{c['模特參考圖提示詞']}\n```\n",
-               f"### 2. 方圖 → 存成 `{pid}_方圖`（比例 1:1，附上模特參考圖）\n```\n{c['方圖提示詞']}\n```\n",
-               f"### 3. 限動直圖 → 存成 `{pid}_直圖`（比例 9:16，附上模特參考圖）\n```\n{c['直圖提示詞']}\n```\n"]
+               f"### 1. 模特參考圖 → 存成 `{t}_模特`（比例 3:4）\n```\n{c['模特參考圖提示詞']}\n```\n",
+               f"### 2. 方圖 → 存成 `{t}_方圖`（比例 1:1，附上模特參考圖）\n```\n{c['方圖提示詞']}\n```\n",
+               f"### 3. 限動直圖 → 存成 `{t}_直圖`（比例 9:16，附上模特參考圖）\n```\n{c['直圖提示詞']}\n```\n"]
     prompts = folder / f"生圖提示詞_{month}.md"
     prompts.write_text("".join(md), encoding="utf-8")
     written = [xlsx, prompts]
@@ -195,7 +251,7 @@ def write_copy(creatives: list[dict], approved: pd.DataFrame, folder: Path, mont
                  "狀態：待確認\n",
                  "\n> 行銷請直接改這份檔案。改好後把上面那行改成「狀態：已確認」，才會進入影片製作（R24）。\n",
                  f"\n- 規格：9:16 直式，{script.get('總秒數', '')} 秒（15–30 秒）\n- 主標：{r['主標']}\n- 副標：{r['副標']}\n"
-                 f"- 優惠：{r['優惠內容']}\n- 優惠碼：{r['優惠碼'] or '不需輸入'}\n- 模特：同生圖提示詞的 {r['提案編號']}_模特（R23）\n",
+                 f"- 優惠：{r['優惠內容']}\n- 優惠碼：{r['優惠碼'] or '不需輸入'}\n- 核准版本：{r['核准版本']}\n- 模特：同生圖提示詞的 {tag(r)}_模特（R23）\n",
                  "\n| 秒數 | 畫面 | 旁白 | 字幕 |\n| --- | --- | --- | --- |\n"]
         for s in script.get("分鏡", []):
             lines.append("| " + " | ".join(str(s.get(k, "")).replace("|", "／").replace("\n", " ")
@@ -309,11 +365,15 @@ def wrap(draw, text: str, f, width: int) -> list[str]:
     return lines + ([cur] if cur else [])
 
 
-def find_image(src: Path, pid: str, kind: str) -> Path | None:
-    for ext in ("png", "jpg", "jpeg", "webp"):
-        p = src / f"{pid}_{kind}.{ext}"
-        if p.exists():
-            return p
+def find_image(src: Path, r: dict, kind: str, exts=("png", "jpg", "jpeg", "webp")) -> Path | None:
+    """原圖先找有版本號的（D261203_v2_方圖），找不到才用沒版本號的舊檔名，並提醒。"""
+    for name in (tag(r), r["提案編號"]):
+        for ext in exts:
+            p = src / f"{name}_{kind}.{ext}"
+            if p.exists():
+                if name != tag(r) and r["核准版本"] != "v1":
+                    print(f"  提醒：{p.name} 沒有版本號，{tag(r)} 沿用這張原圖；畫面要改請另存 {tag(r)}_{kind}")
+                return p
     return None
 
 
@@ -329,7 +389,7 @@ def compose_one(r: dict, kind: str, src: Path) -> tuple[Image.Image, bool]:
     size = (1080, 1080) if kind == "方圖" else (1080, 1920)
     W, H = size
     main, accent = colors(r["排版色系參考"])
-    path = find_image(src, r["提案編號"], kind)
+    path = find_image(src, r, kind)
     if path:
         base = cover(Image.open(path).convert("RGB"), size)
     else:  # 還沒有 AI 圖：主色漸層當底，先看版型
@@ -338,7 +398,7 @@ def compose_one(r: dict, kind: str, src: Path) -> tuple[Image.Image, bool]:
         for y in range(H):
             t = y / H
             g.line([(0, y), (W, y)], fill=tuple(round(main[i] * (1 - t * 0.35) + accent[i] * t * 0.35) for i in range(3)))
-        g.text((W // 2, H * 0.3), f"（待放入 AI 圖：{r['提案編號']}_{kind}）", font=font(False, 34),
+        g.text((W // 2, H * 0.3), f"（待放入 AI 圖：{tag(r)}_{kind}）", font=font(False, 34),
                fill=accent, anchor="mm")
     img = base.convert("RGBA")
 
@@ -403,13 +463,14 @@ def run_compose(args, approved, folder):
     print(f"=== {args.month} 方圖／直圖 ===")
     missing = []
     for r in approved.to_dict("records"):
+        archive_old(dst, r)
         for kind in ("方圖", "直圖"):
             img, real = compose_one(r, kind, src)
-            out = dst / f"{r['提案編號']}_{kind}.png"
+            out = dst / f"{tag(r)}_{kind}.png"
             img.save(out)
             print(f"  {out.relative_to(ROOT)}  {'✓ 已用 AI 圖' if real else '（純色預覽，尚無 AI 圖）'}")
             if not real:
-                missing.append(f"{r['提案編號']}_{kind}")
+                missing.append(f"{tag(r)}_{kind}")
     if missing:
         print(f"\n還缺的 AI 圖（放進 {src.relative_to(ROOT)}）：" + "、".join(missing))
 
@@ -507,8 +568,9 @@ def run_video(args, approved, folder):
             print(f"  {pid}：腳本長度 {total:g} 秒，不在 15–30 秒，請修改腳本（R24）")
             continue
         # 同一位模特的圖輪流用（R23）；最後一幕用疊好字的成品直圖，優惠與碼最清楚（R22）
-        pool = [p for k in ("直圖", "方圖", "模特") if (p := find_image(src, pid, k))]
-        final = dst / f"{pid}_直圖.png"
+        pool = [p for k in ("直圖", "方圖", "模特") if (p := find_image(src, r, k))]
+        archive_old(dst, r)
+        final = dst / f"{tag(r)}_直圖.png"
         if not pool or not final.exists():
             print(f"  {pid}：缺少原圖或成品直圖，請先執行 compose")
             continue
@@ -518,8 +580,7 @@ def run_video(args, approved, folder):
         for i, s in enumerate(scenes):
             last = i == len(scenes) - 1
             sub = None if last else subtitle_layer(s["字幕"], r)  # 成品直圖已含優惠、碼、日期
-            clip = None if last else next((c for ext in ("mp4", "mov", "webm")
-                                           if (c := src / f"{pid}_分鏡{i + 1}.{ext}").exists()), None)
+            clip = None if last else find_image(src, r, f"分鏡{i + 1}", ("mp4", "mov", "webm"))
             if clip:  # 有 AI 影片片段（Flow／Veo 生成）就用片段，人物真的會動
                 frames, meta = [], None
                 reader = imageio_ffmpeg.read_frames(str(clip))
@@ -535,7 +596,7 @@ def run_video(args, approved, folder):
                 img = Image.open(final) if last else to_portrait(Image.open(pool[i % len(pool)]))
                 bases.append(("image", cover(img.convert("RGB"), (VIDEO_W, VIDEO_H)), sub, s))
 
-        out = dst / f"{pid}_短影音.mp4"
+        out = dst / f"{tag(r)}_短影音.mp4"
         # CRF 20：社群短影音常用品質，15 秒約 10 MB（原本 quality=8 會到 60 MB 以上）
         writer = imageio_ffmpeg.write_frames(str(out), (VIDEO_W, VIDEO_H), fps=FPS, codec="libx264",
                                              pix_fmt_out="yuv420p", quality=None, macro_block_size=8,
@@ -626,7 +687,7 @@ def run_audio(args, approved, folder):
     targets = approved if not args.id else approved[approved["提案編號"] == args.id]
     for r in targets.to_dict("records"):
         pid = r["提案編號"]
-        script, silent = folder / f"腳本_{pid}.md", folder / "成品" / f"{pid}_短影音.mp4"
+        script, silent = folder / f"腳本_{pid}.md", folder / "成品" / f"{tag(r)}_短影音.mp4"
         if not script.exists() or not silent.exists():
             print(f"  {pid}：缺少腳本或無聲版影片，請先執行 video")
             continue
@@ -666,7 +727,8 @@ def run_audio(args, approved, folder):
         # 最後限幅在 -1 dB，避免旁白＋音樂疊加時破音
         filters.append(f"[duck][vo2]amix=inputs=2:normalize=0,atrim=0:{total},alimiter=limit=0.89:level=false[aout]")
 
-        out = folder / "成品" / f"{pid}_短影音_有聲.mp4"
+        archive_old(folder / "成品", r)
+        out = folder / "成品" / f"{tag(r)}_短影音_有聲.mp4"
         cmd = [_ffmpeg(), "-y", "-v", "error", "-i", str(silent), "-i", str(music), *inputs,
                "-filter_complex", ";".join(filters), "-map", "0:v", "-map", "[aout]",
                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", str(total), str(out)]
@@ -686,6 +748,7 @@ def main():
     ap.add_argument("--clip-start", help="video：影片片段從第幾秒開始取，例如 1=4.5,2=1（預設取中段）")
     ap.add_argument("--music", help="audio：背景音樂檔（mp3、wav，或含聲音的 mp4）")
     ap.add_argument("--music-start", type=float, help="audio：音樂從第幾秒開始（預設自動找最飽滿的一段）")
+    ap.add_argument("--versions", help="核准版本，例如 D261203=v2,D261204=v1（預設讀提案 CSV 的「核准版本」欄，空白為 v1）")
     ap.add_argument("--month", default="2026-12")
     ap.add_argument("--proposals", help="提案 CSV（預設 data/提案_<月份>_AI草稿.csv）")
     ap.add_argument("--from-json", help="copy：不呼叫 API，改讀存下的 Gemini 回應")
@@ -695,6 +758,7 @@ def main():
     path = Path(args.proposals) if args.proposals else ROOT / "data" / f"提案_{args.month}_AI草稿.csv"
     path = path if path.is_absolute() else ROOT / path
     approved, skipped = load_approved(path, args.month)
+    approved = apply_versions(approved, args.versions) if not approved.empty else approved
     for s in skipped:
         print(f"略過 {s}")
     if approved.empty:

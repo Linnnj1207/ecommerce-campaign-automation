@@ -42,6 +42,19 @@ FIELDS = ("優惠內容","門檻","對象","投放平台","主標","副標","發
           "模特參考","最慘情境","最慘毛利率","系統檢核","主管意見")
 
 
+def version(row):
+    """R05：素材綁定核准版本；提案檔沒有版本欄或空白時為 v1。"""
+    return (row.get("核准版本") or "").strip().lower() or "v1"
+
+
+def creative(pid, ver, suffix):
+    """先找含核准版本的檔名（D261203_v1_方圖.png），沒有才找舊檔名。舊版/ 資料夾裡的不會被找到。"""
+    for name in (f"{CREATIVE}/成品/{pid}_{ver}_{suffix}", f"{CREATIVE}/成品/{pid}_{suffix}"):
+        if (OUT / name).is_file():
+            return name
+    return ""
+
+
 def link(label, target):
     return f'<a href="{quote(target)}">{escape(label)}</a>'
 
@@ -59,12 +72,12 @@ def proposal(row, issued_codes, code_types):
     needs_code = row["優惠類型"] in code_types
     if status == "審核通過" and (not needs_code or pid in issued_codes):
         for kind in ("方圖", "直圖"):
-            name = f"{CREATIVE}/成品/{pid}_{kind}.png"
-            if (OUT / name).is_file():
+            name = creative(pid, version(row), f"{kind}.png")
+            if name:
                 files.append(f'<a href="{quote(name)}"><img src="{quote(name)}" alt="{kind}"></a>')
         assets = "<figure>" + "".join(files) + "</figure>"
-        video = f"{CREATIVE}/成品/{pid}_短影音.mp4"
-        if "短影音" in row["投放平台"] and (OUT / video).is_file():
+        video = creative(pid, version(row), "短影音.mp4")
+        if "短影音" in row["投放平台"] and video:
             assets += link("播放直式短影音", video) + "　" + link("查看確認腳本", f"{CREATIVE}/腳本_{pid}.md")
     else:
         assets = ""
