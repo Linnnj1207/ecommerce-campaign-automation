@@ -15,6 +15,30 @@
     },
     {
       "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-00",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      },
+      "id": "0a4f0a9d-7dce-46b4-b381-ca1863bf028b",
+      "name": "遠端觸發（試算表／網站）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "b42d235a-1054-48db-b3e6-f498011bd93b"
+    },
+    {
+      "parameters": {
         "method": "POST",
         "url": "http://127.0.0.1:8791/jobs/proposal",
         "authentication": "genericCredentialType",
@@ -450,6 +474,17 @@
         [
           {
             "node": "五項產出彙整",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "遠端觸發（試算表／網站）": {
+      "main": [
+        [
+          {
+            "node": "① 12 月活動提案",
             "type": "main",
             "index": 0
           }

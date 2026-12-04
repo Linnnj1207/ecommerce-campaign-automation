@@ -35,6 +35,25 @@
 
 `src/line_webhook.py`（＋`Dockerfile`）是另一種做法：部署到雲端的固定 HTTPS 接收端，驗證 LINE 簽章（`LINE_CHANNEL_SECRET` 從環境變數讀）後再轉給 n8n。
 
+## 遠端觸發（別台電腦按試算表／網站 → 五樓電腦跑 n8n）
+
+試算表和活動網頁（Apps Script）都在 Google 伺服器上執行，所以五樓電腦一定要有公開 HTTPS 網址（ngrok，和上面 LINE 用同一個網域即可）。
+
+五樓電腦要開著：n8n、ngrok、`src/n8n_jobs.py`（00–05）；週報推播／碼成效月報另需 `src/n8n_bridge.py`。
+
+| 流程 | Webhook 路徑 |
+|---|---|
+| lumi 00–05 | `/webhook/lumi-00` … `/webhook/lumi-05` |
+| lumi 06 送出待審提案 | `/webhook/lumi-06`（需組員自行在 06 加節點，見下方） |
+| 週報推播／碼成效月報 | `/webhook/lumi-weekly`、`/webhook/lumi-coupon` |
+
+1. 重新匯入上述流程，每支多了「遠端觸發（試算表／網站）」節點，和「手動執行」接到同一步。
+2. 建立 Header Auth 憑證「lumi 遠端觸發金鑰」：Name `X-Lumi-Key`、Value 自訂長密碼（不要寫進檔案），各節點選它。
+3. 每支流程設成 Active（`/webhook-test/` 只在編輯器按 Listen 時有效）。
+4. lumi 06：在「送出待審提案」旁加一個 Webhook 節點（POST、路徑 `lumi-06`、Header Auth 選同一個憑證、Respond Immediately），接到「送出待審提案」的下一步。
+5. Apps Script：把 `apps_script/Remote.gs` 加進活動主檔的專案，指令碼屬性填 `N8N_BASE`（`https://<ngrok 網域>`）、`N8N_KEY`；在 `onOpen()` 加 `remoteAddMenu_();`。活動網頁用 `google.script.run.webRunN8n('lumi-00')`。
+6. 測試：`curl -X POST -H "X-Lumi-Key: <金鑰>" https://<ngrok 網域>/webhook/lumi-00`
+
 ## Google 試算表儀表板
 
 活動主檔另有 Apps Script 儀表板分頁（擴充功能 → Apps Script）：一頁看每檔活動走到哪（提案→審核→優惠碼→素材→上線→成效）、風險燈號（最慘疊加毛利、時間重疊、碼到期／零使用／超用）、投廣週報重點、上月碼成效、素材淨貢獻排行（R05–R09、R13、R16、R18、R19、R26–R38）。打開檔案或切到儀表板分頁時自動更新，也可按選單「lumi → 更新儀表板」。

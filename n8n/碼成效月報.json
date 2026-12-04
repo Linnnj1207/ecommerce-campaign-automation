@@ -31,6 +31,22 @@
     },
     {
       "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-coupon",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": { "httpHeaderAuth": { "id": "LumiRemoteKey", "name": "lumi 遠端觸發金鑰" } },
+      "id": "b2e1d7c3-2222-4d2b-8b02-000000000005",
+      "name": "遠端觸發（試算表／網站）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 400],
+      "webhookId": "b2e1d7c3-2222-4d2b-8b02-0000000000a5"
+    },
+    {
+      "parameters": {
         "url": "http://host.docker.internal:8765/coupon",
         "sendQuery": true,
         "queryParameters": {
@@ -67,6 +83,9 @@
       "main": [[{ "node": "算上個月碼成效（本機 Python）", "type": "main", "index": 0 }]]
     },
     "手動測試": {
+      "main": [[{ "node": "算上個月碼成效（本機 Python）", "type": "main", "index": 0 }]]
+    },
+    "遠端觸發（試算表／網站）": {
       "main": [[{ "node": "算上個月碼成效（本機 Python）", "type": "main", "index": 0 }]]
     },
     "算上個月碼成效（本機 Python）": {

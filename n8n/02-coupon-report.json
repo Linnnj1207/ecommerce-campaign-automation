@@ -14,6 +14,30 @@
     },
     {
       "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-02",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      },
+      "id": "7e3e4850-dfa0-403e-8035-a49981da576b",
+      "name": "遠端觸發（試算表／網站）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ],
+      "webhookId": "156a87d8-fef6-47bf-af92-0a40241fde36"
+    },
+    {
+      "parameters": {
         "method": "POST",
         "url": "http://127.0.0.1:8791/jobs/coupon-report",
         "authentication": "genericCredentialType",
@@ -40,6 +64,17 @@
   ],
   "connections": {
     "手動執行": {
+      "main": [
+        [
+          {
+            "node": "執行本機 Python",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "遠端觸發（試算表／網站）": {
       "main": [
         [
           {
