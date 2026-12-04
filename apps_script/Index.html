@@ -283,7 +283,7 @@ function decide(idx,dec){
 function detailBlock(d){
 var w=d.week||{}, hd=w.detailHead||[], rows=w.detail||[];
 if(!rows.length) return '';
-var keep=['平台','素材','標籤','建議','花費','購買數','CPA','ROAS','CTR','上週 ROAS','好友加入數','數據依據與條件'].filter(function(k){return hd.indexOf(k)>=0});
+var keep=['平台','素材','標籤','建議','花費','購買數','CPA','ROAS','CTR','商品頁瀏覽','加入購物車','開始結帳','上週 ROAS','好友加入數','數據依據與條件'] /* 商品頁瀏覽／加購／結帳只有社群平台有，有就放（逐字稿 7:19） */.filter(function(k){return hd.indexOf(k)>=0});
 var money=/^(花費|CPA)$/;
 var h='<details class="sec"><summary style="cursor:pointer;color:var(--brand);font-weight:600">📋 全部素材明細（'+rows.length+' 支，給行銷看；主管看上面的重點與建議即可，R37）</summary><div style="overflow-x:auto;margin-top:10px"><table><tr>'+keep.map(function(k){return '<th style="white-space:nowrap">'+esc(k)+'</th>'}).join('')+'</tr>';
 rows.forEach(function(r){
