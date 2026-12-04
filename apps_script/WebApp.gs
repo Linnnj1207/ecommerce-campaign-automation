@@ -149,6 +149,7 @@ function webGetData(noCache, refresh) {
     week: week,
     dash: webDashSections_(ss),
     decisions: webReadDecisions_(ss),
+    greenMargin: webGreenMargin_(ss),
     coupons: webCoupons_(ss, campaigns),
     scale: webReadScale_(ss),
     rankType: webReadTable_(ss, '活動類型排行'),
@@ -189,6 +190,17 @@ function webSubmit(id, note) {
     if (r < 0) throw new Error('活動主檔找不到 ' + id);
     var row = r + 1;
     var status = String(v[r][col('審核狀態') - 1]).trim() || '草稿';
+    // R06（逐字稿 2:45「不要做到賠錢」）：最慘疊加毛利 < 0 不能送審
+    var mIdx = -1;
+    head.forEach(function (h0, j) { if (mIdx < 0 && /最低毛利|最慘毛利/.test(h0)) mIdx = j; });
+    if (mIdx >= 0) {
+      var mt = String(v[r][mIdx]).trim(), mm = mt.match(/-?[\d.]+/);
+      if (mm) {
+        var mv = Number(mm[0]);
+        if (mt.indexOf('%') < 0 && Math.abs(mv) <= 1) mv = mv * 100;
+        if (mv < 0) throw new Error(id + ' 最慘疊加毛利率 ' + mv.toFixed(1) + '%，會賠錢，不能送審。請先調整優惠內容並重算毛利（R06）');
+      }
+    }
     var ver = String(v[r][col('送審版本') - 1]).trim();
     var n = Number((ver.match(/\d+/) || [0])[0]);
     var now = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm');
@@ -481,6 +493,18 @@ function webSaveCopy(id, platform, item, text) {
   return webGetData(false, false);
 }
 
+/** 最慘毛利綠燈門檻（「儀表板設定」分頁，預設 30%），網頁送審時提醒黃燈用 */
+function webGreenMargin_(ss) {
+  var sh = ss.getSheetByName('儀表板設定'), g = 0.3;
+  if (sh) sh.getDataRange().getValues().forEach(function (r) {
+    if (String(r[0]).trim() === '最慘毛利綠燈門檻' && r[1] !== '' && r[1] !== null) {
+      var x = Number(String(r[1]).replace('%', ''));
+      if (!isNaN(x)) g = x > 1 ? x / 100 : x;
+    }
+  });
+  return g;
+}
+
 /* ---------------- 試算表 ---------------- */
 
 function webToday_(ss) {
@@ -530,7 +554,7 @@ function webReadMaster_(ss) {
 
 function webReadWeek_(ss) {
   var sh = ss.getSheetByName('投廣週報');
-  var res = { title: '', overall: [], actions: [] };
+  var res = { title: '', overall: [], actions: [], detail: [], detailHead: [] };
   if (!sh) return res;
   var v = sh.getDataRange().getDisplayValues();
   res.title = String(v[0][0] || '');
@@ -544,7 +568,9 @@ function webReadWeek_(ss) {
     if (a === '【素材明細】') {
       var head = v[i + 1].map(function (c) { return String(c).trim(); });
       var ci = function (n) { return head.indexOf(n); };
+      res.detailHead = head; // 全部素材明細給行銷看（逐字稿 9:39、7:50）
       for (var k = i + 2; k < v.length && String(v[k][0]).trim() && String(v[k][0]).indexOf('【') !== 0; k++) {
+        res.detail.push(v[k].slice(0, head.length));
         var act = v[k][ci('建議')];
         if (/加碼|暫停|需觀察/.test(act)) {
           res.actions.push({ platform: v[k][ci('平台')], ad: v[k][ci('素材')], action: act, why: v[k][ci('數據依據與條件')] });
