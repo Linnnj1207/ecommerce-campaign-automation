@@ -233,10 +233,13 @@ function colsWithData(rows,from){
 }
 var DK=[]; // 建議列的參數（按鈕用索引，避免字串跳脫問題）
 function weekOf(x){ var m=String(x.title).match(/\d{1,2}\/\d{1,2}\s*[–-]\s*\d{1,2}\/\d{1,2}/); return m?m[0].replace(/\s/g,''):x.title; }
-function decideCell(x,head,r){
+function decideCell(x,head,r,idx){
   var g=function(n){var i=head.indexOf(n);return i>=0?(r[i]||''):''};
   var k={week:weekOf(x),platform:g('平台'),ad:g('素材'),sug:g('建議'),x:x,head:head,row:r};
-  var idx=DK.push(k)-1, cur=(DATA&&DATA.decisions||{})[k.week+'|'+k.platform+'|'+k.ad];
+  if(idx==null) idx=DK.push(k)-1; else DK[idx]=k;
+var cur=(DATA&&DATA.decisions||{})[k.week+'|'+k.platform+'|'+k.ad];
+k.text=(cur&&cur.text)||'';
+k.orig=(function(){var i=-1; head.forEach(function(n,j){if(i<0&&/數據依據/.test(n)) i=j}); return i>=0?(r[i]||''):''})();
   k.boost=/加碼/.test(k.sug);
   var h='<div id="dc-'+idx+'">';
   if(cur){
@@ -246,11 +249,17 @@ function decideCell(x,head,r){
   } else h+=decideButtons(idx);
   return h+'</div>';
 }
+/* A-8（R28）：調整建議的說明文字，AI 先寫、行銷看過再改；改過的文字存在「投放決策紀錄」 */
+function curDec(x,head,r){var g=function(n){var i=head.indexOf(n);return i>=0?(r[i]||''):''};return (DATA&&DATA.decisions||{})[weekOf(x)+'|'+g('平台')+'|'+g('素材')]||null;}
+function sugHtml(orig,text){return text?esc(text)+'<div class="muted" style="font-size:11px;margin-top:2px">✏️ 行銷改過｜AI 原文：'+esc(orig)+'</div>':esc(orig);}
+function sugText(idx){var k=DK[idx], cur=(DATA.decisions||{})[k.week+'|'+k.platform+'|'+k.ad]; return sugHtml(k.orig,cur&&cur.text);}
+function sugEdited(idx){var k=DK[idx], el=document.getElementById('dx-'+idx); if(!el) return (k&&k.text)||''; var v=String(el.value||'').trim(); return v&&v!==String(k.orig||'').trim()?v:'';}
 function decideButtons(idx){
   var k=DK[idx];
   return (k&&k.boost?'<div style="display:flex;gap:4px;margin-bottom:4px"><input id="bf-'+idx+'" class="dn" style="margin:0" placeholder="原預算" oninput="suggestBudget('+idx+')">'+
      '<input id="bt-'+idx+'" class="dn" style="margin:0" placeholder="新預算"></div><div class="muted" style="font-size:11px;margin-bottom:4px" id="bs-'+idx+'">加碼 10–15%（R32）</div>':'')+
-    '<input id="dn-'+idx+'" class="dn" placeholder="說明（可不填）">'+
+    '<div class="muted" style="font-size:11px">建議文字（AI 初稿，可改，R28）</div><textarea id="dx-'+idx+'" class="ta" style="min-height:72px;margin-bottom:4px">'+esc(k?(k.text||k.orig):'')+'</textarea>'+
+'<input id="dn-'+idx+'" class="dn" placeholder="說明（可不填）">'+
     '<button class="btn-s ok" onclick="decide('+idx+',\'採納\')">採納</button> '+
     '<button class="btn-s" onclick="decide('+idx+',\'不採納\')">不採納</button>'+
     '<div class="muted dm" id="dm-'+idx+'"></div>';
@@ -268,7 +277,8 @@ function decide(idx,dec){
       // 就地更新：只換這一格與「加碼追蹤」，不重讀整頁
       DATA.decisions=r.decisions;
       var cell=document.getElementById('dc-'+idx), tmp=document.createElement('div');
-      tmp.innerHTML=decideCell(k.x,k.head,k.row); cell.replaceWith(tmp.firstChild);
+      tmp.innerHTML=decideCell(k.x,k.head,k.row,idx); cell.replaceWith(tmp.firstChild);
+var dt=document.getElementById('dt-'+idx); if(dt) dt.innerHTML=sugText(idx);
       var sw=document.getElementById('scale-wrap'); if(sw) sw.innerHTML=scaleBlock(DATA);
       if(dec==='採納'&&k.boost&&sw){
         sw.scrollIntoView({behavior:'smooth',block:'start'});
@@ -277,7 +287,7 @@ function decide(idx,dec){
       }
     })
     .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; document.querySelectorAll('#dc-'+idx+' button').forEach(function(b){b.disabled=false}); })
-    .webDecide(k.week,k.platform,k.ad,k.sug,dec,note,(document.getElementById('bf-'+idx)||{}).value||'',(document.getElementById('bt-'+idx)||{}).value||'');
+    .webDecide(k.week,k.platform,k.ad,k.sug,dec,note,(document.getElementById('bf-'+idx)||{}).value||'',(document.getElementById('bt-'+idx)||{}).value||'',sugEdited(idx));
 }
 /* 全部素材明細：主管看重點與建議就好，明細給行銷自己看（逐字稿 9:39、7:50） */
 function detailBlock(d){
@@ -374,7 +384,8 @@ function section(x){
     if(!head){ head=r; close(); keep=colsWithData(x.rows,x.rows.indexOf(r));
       decideTbl=(r[0]==='建議');
       h+='<table><tr>'+keep.map(function(i){return '<th>'+esc(r[i]||'')+'</th>'}).join('')+(decideTbl?'<th>行銷決定（R28）</th>':'')+'</tr>'; open=true; return; }
-    h+='<tr>'+keep.map(function(i){var c=r[i]||''; return '<td>'+(i===0?badge(c):esc(c))+'</td>'}).join('')+(decideTbl?'<td style="min-width:170px">'+(/^👥/.test(r[0]||'')?'<span class="muted" style="font-size:12px">看好友加入數，不調整預算（R35）</span>':decideCell(x,head,r))+'</td>':'')+'</tr>';
+    var di=(decideTbl&&!/^👥/.test(r[0]||''))?DK.push({})-1:-1;
+h+='<tr>'+keep.map(function(i){var c=r[i]||''; if(di>=0&&/數據依據/.test(head[i]||'')){var cd=curDec(x,head,r); return '<td id="dt-'+di+'">'+sugHtml(c,cd&&cd.text)+'</td>';} return '<td>'+(i===0?badge(c):esc(c))+'</td>'}).join('')+(decideTbl?'<td style="min-width:200px">'+(di<0?'<span class="muted" style="font-size:12px">看好友加入數，不調整預算（R35）</span>':decideCell(x,head,r,di))+'</td>':'')+'</tr>';
   });
   close();
   if(x.charts&&x.charts.length) h+='<div class="charts">'+x.charts.map(function(u){return '<img src="'+u+'">'}).join('')+'</div>';
