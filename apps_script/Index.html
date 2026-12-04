@@ -91,7 +91,7 @@
     <div class="zoom" title="調整畫面大小（報告時可放大）">
       <button onclick="zoomBy(-0.1)" aria-label="縮小">A−</button><span id="zv">100%</span><button onclick="zoomBy(0.1)" aria-label="放大">A+</button>
     </div>
-    <button onclick="runN8n('lumi-00', this)" title="請 5 樓電腦的 n8n 執行 lumi 00 驗收五大流程">▶ 跑整條流程</button>
+    <button onclick="runN8n('lumi-00', this)" title="請 5 樓電腦的 n8n 實際重跑五項驗收：提案毛利、優惠碼、碼成效、素材、週報">▶ 現場重跑驗收（lumi 00）</button>
     <button id="btn" onclick="load(true,true)">🔄 立即更新</button>
   </div>
 </header>
@@ -116,7 +116,7 @@ window.addEventListener('resize',applyZoom);
 var DATA = null;
 /* 遠端觸發 5 樓電腦的 n8n（伺服器端 webRunN8n 在 Remote.gs；網址與金鑰在指令碼屬性，網頁看不到） */
 function runN8n(job, b){
-  if(!confirm('要請 5 樓電腦執行這個流程嗎？')) return;
+  if(!confirm('要請 5 樓電腦的 n8n 現場重跑五項驗收嗎？')) return;
   var t=b.textContent; b.disabled=true; b.textContent='送出中…';
   google.script.run.withSuccessHandler(function(r){
     b.disabled=false; b.textContent=t; alert((r.ok?'✅ ':'❌ ')+r.message);
