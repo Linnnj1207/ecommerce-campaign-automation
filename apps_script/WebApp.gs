@@ -155,7 +155,7 @@ function webGetData(noCache, refresh) {
     dash: webDashSections_(ss),
     decisions: webReadDecisions_(ss),
     greenMargin: webGreenMargin_(ss),
-    coupons: webCoupons_(ss, campaigns),
+    coupons: webCoupons_(ss, campaigns, month, noCache),
     scale: webReadScale_(ss),
     rankType: webReadTable_(ss, '活動類型排行'),
     rankAct: webReadTable_(ss, '活動排行')
@@ -335,7 +335,9 @@ var WEB_CODE_RE = /^lumi[0-9A-Za-z\u4e00-\u9fff]+$/; // 與 config/rules.toml [c
  * 本月「審核通過」且需要碼的活動 → 可直接貼進官網後台的整串碼（半形逗號）＋每碼設定＋檢核。
  * 只讀，不改任何分頁；官網後台沒有 API，碼由人貼進去（R17）。
  */
-function webCoupons_(ss, campaigns) {
+function webCoupons_(ss, campaigns, month, noCache) {
+var sets = webCouponSettings_(month, noCache); // 系統產碼設定（含併用最慘毛利依據）
+var green = webGreenMargin_(ss);
   // 歷史碼（R14）：「優惠規劃（參考）」的「代碼／前綴」
   var hist = [];
   var plan = ss.getSheetByName('優惠規劃（參考）');
@@ -363,12 +365,86 @@ function webCoupons_(ss, campaigns) {
       if (codes.indexOf(code) >= 0) checks.push({ ok: false, t: '本月重複使用同一個碼（R11 一碼一活動）' });
       var endTxt = c.endDate ? c.endDate + ' 23:59' : '';
       if (endTxt) checks.push(String(c.coupon.expire).indexOf(endTxt) === 0 ? { ok: true, t: '到期＝活動結束日 23:59' } : { ok: false, t: '到期時間應為 ' + endTxt + '（R13）' });
+webCouponRuleChecks_(checks, c, sets ? sets[code] : null, sets, month, green);
       codes.push(code);
     }
     rows.push({ id: c.id, name: c.name, period: c.period, code: code, expire: c.coupon.expire, perCode: c.coupon.perCode,
                 perMember: c.coupon.perMember, stack: c.coupon.stack, checks: checks });
   });
   return { paste: codes.join(','), rows: rows };
+}
+
+/* ---------------- 優惠碼：次數規則與可否併用依據（A-5，R15、R16） ---------------- */
+
+// R15：每碼可用次數、每會員限用照活動類型帶出，與 config/rules.toml [coupon.limits] 相同
+var WEB_CODE_LIMITS = { '活動碼': ['不限', '1'], 'KOC 碼': ['不限', '不限'], '生日碼': ['不限', '1（限壽星當月）'] };
+
+/** 讀 GitHub 上 Python 產碼結果「優惠碼設定_<月>.xlsx」：{ 碼: {欄名: 值} }；讀不到回傳 null */
+function webCouponSettings_(month, noCache) {
+var cache = CacheService.getScriptCache(), key = 'web_codeset_' + month;
+if (!noCache) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
+var out = null;
+try {
+var url = 'https://raw.githubusercontent.com/' + WEB_REPO + '/' + WEB_BRANCH + '/outputs/' + encodeURIComponent('優惠碼設定_' + month + '.xlsx');
+var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+if (r.getResponseCode() === 200 && typeof readXlsx_ === 'function') {
+var book = readXlsx_(r.getBlob());
+var t = book['優惠碼設定'] || book[Object.keys(book)[0]] || [];
+var head = (t[0] || []).map(function (h) { return String(h).trim(); });
+out = {};
+t.slice(1).forEach(function (row) {
+var o = {};
+head.forEach(function (h, j) { if (h) o[h] = row[j]; });
+if (o['優惠碼']) out[String(o['優惠碼']).trim()] = o;
+});
+}
+} catch (e) { console.warn('優惠碼設定：' + e.message); }
+try { cache.put(key, JSON.stringify(out), WEB_CACHE_SEC); } catch (e) { /* 略過 */ }
+return out;
+}
+
+/**
+ * 逐字稿 4:12：可用次數、每人限用照活動規則帶出，不要手動填（R15）；
+ * 逐字稿 4:28：每個碼能不能跟自動折扣一起用，要先算疊上去最慘剩多少毛利再決定（R16）。
+ * 規則：併用最慘毛利 ≥ 綠燈門檻（預設 30%）才可併用；不併用也 < 0 → 會賠錢，不該產碼。
+ */
+function webCouponRuleChecks_(checks, c, set, sets, month, green) {
+var pct = function (x) { return x === null ? '—' : (x * 100).toFixed(1) + '%'; };
+var type = (set && set['類型']) || c.proposal.type || '';
+var lim = WEB_CODE_LIMITS[type];
+if (lim) {
+var pc = String(c.coupon.perCode || '').trim(), pm = String(c.coupon.perMember || '').trim();
+checks.push(pc === lim[0] && pm === lim[1]
+? { ok: true, t: type + '規則：每碼可用 ' + lim[0] + '、每會員限用 ' + lim[1] + '（R15）' }
+: { ok: false, t: type + '規則應為每碼可用 ' + lim[0] + '、每會員限用 ' + lim[1] + '，活動主檔目前是 ' + (pc || '空白') + '／' + (pm || '空白') + '（R15）' });
+}
+if (!set) {
+checks.push({ ok: false, t: (sets ? '系統產碼設定裡沒有這個碼' : '讀不到系統產碼設定') + '（GitHub outputs/優惠碼設定_' + month + '.xlsx），可否併用沒有最慘毛利依據（R16）' });
+return;
+}
+var sw = webPct_(set['併用最慘毛利率']), nw = webPct_(set['不併用最慘毛利率']);
+var stack = String(c.coupon.stack || '').trim();
+var expect = sw === null ? '' : (sw >= green ? '可' : '不可');
+var overlapTxt = String(set['期間重疊的自動折扣'] || '').trim();
+if (nw !== null && nw < 0) checks.push({ ok: false, t: '即使不併用，最慘毛利 ' + pct(nw) + ' 仍會賠錢，這檔不該產碼（R06）' });
+if (!expect) {
+checks.push({ ok: false, t: '系統產碼設定沒有併用最慘毛利率，可否併用沒有依據（R16）' });
+} else if (!stack) {
+checks.push({ ok: false, t: '活動主檔「可否併用」是空白；併用最慘毛利 ' + pct(sw) + '，依規則應為「' + expect + '」（R16）' });
+} else if (stack !== expect) {
+checks.push({ ok: false, t: '可否併用應為「' + expect + '」：併用最慘毛利 ' + pct(sw) + (sw >= green ? '，達' : '，低於') + '綠燈 ' + pct(green) + '（R16）' });
+} else {
+checks.push({ ok: true, t: '可否併用＝' + stack + '：' + (set['判斷依據'] || '') + '；併用最慘毛利 ' + pct(sw) + (sw >= green ? '（≥ ' : '（< ') + pct(green) + ' 綠燈門檻）' +
+(overlapTxt && overlapTxt !== '無' ? '；重疊的自動折扣：' + overlapTxt : '') + (set['併用最慘情境'] ? '；最慘情境：' + set['併用最慘情境'] : '') + '（R16）' });
+}
+}
+
+function webPct_(v) {
+if (v === '' || v === null || v === undefined) return null;
+var m = String(v).match(/-?[\d.]+/);
+if (!m) return null;
+var x = Number(m[0]);
+return String(v).indexOf('%') >= 0 || Math.abs(x) > 1 ? x / 100 : x;
 }
 
 /* ---------------- 人做決定：改短影音腳本、改文案（R20–R25） ---------------- */
