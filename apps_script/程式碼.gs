@@ -7,14 +7,15 @@
 var DASH = '儀表板', MASTER = '活動主檔', WEEK = '投廣週報', PLAN = '優惠規劃（參考）', SET = '儀表板設定';
 var W = 10; // 儀表板欄數
 
-// 初次建立「投廣週報」「優惠規劃（參考）」用的資料（由 Python 產出：週報 11/16–11/22、2026 年優惠規劃、訂單匯出至 11/27）
-var SEED = {"overall": [["指標", "本週 11/16–11/22", "上週 11/09–11/15", "變化"], ["全平台花費（未稅，含好友）", 216822, 189078, "+14.7%"], ["全平台回報購買數（含好友廣告回報）", 513, 492, "+4.3%"], ["全平台回報購買金額", 725476, 698313, "+3.9%"], ["全平台點擊率 CTR", "2.04%", "2.14%", "-4.8%"], ["導購 花費", 210084, 182285, "+15.3%"], ["導購 購買數", 512, 489, "+4.7%"], ["導購 購買金額", 724105, 694527, "+4.3%"], ["導購 每筆購買成本 CPA", 410, 373, "+10.1%"], ["導購 廣告投資報酬率 ROAS", 3.45, 3.81, "-9.5%"], ["導購 點擊率 CTR", "2.07%", "2.19%", "-5.3%"]], "platforms": [["平台", "花費", "曝光", "點擊", "購買數", "購買金額", "投放天數", "CPA", "ROAS", "CTR", "上週 ROAS", "上週 CPA"], ["D 通訊軟體", 6006, 43466, 913, 28, 39549, 7, 214, 6.58, "2.1%", 7.4013, 195.2581], ["B 搜尋", 41234, 97443, 5273, 165, 235835, 7, 250, 5.72, "5.41%", 5.4798, 263.3185], ["A 社群", 104609, 500205, 14576, 243, 348656, 7, 430, 3.33, "2.91%", 3.4576, 417.4585], ["C 短影音", 37701, 390860, 5519, 64, 84118, 7, 589, 2.23, "1.41%", 3.5634, 368.8734], ["E 聯播網", 20534, 360238, 2586, 12, 15947, 7, 1711, 0.78, "0.72%", 1.1625, 1186.5546]], "detail": [["平台", "素材", "標籤", "建議", "數據依據與條件", "花費", "購買數", "購買金額", "CPA", "ROAS", "CTR", "上週 ROAS", "好友加入數"], ["A 社群", "1101秋冬保養-主視覺", "暫停候選", "暫停", "ROAS 0.81 < 1，花費 $16,618 只帶來 9 筆購買，為本週最浪費的一支；完成改版並驗證購買追蹤後，以小額重測。花費達 $1,000 仍無購買，停止測試並查追蹤。達到同一花費門檻且已有購買時，ROAS 達 1 才維持測試預算，低於門檻則停止。", 16618, 9, 13516, 1846, 0.81, "1.53%", 0.9158, 0], ["A 社群", "DPA目錄-全商品", "符合加碼", "加碼", "CPA $268 低於整體 $410、ROAS 5.51 高於整體 3.45、購買 66 筆 ≥ 50。預算 +10–15%，至少觀察 48 小時；之後若連續兩天 CPA 高於整體平均，回到原預算（R32、R33）", 17689, 66, 97431, 268, 5.51, "3.44%", 3.9392, 0], ["B 搜尋", "關鍵字-保濕精華推薦", "符合加碼", "加碼", "CPA $209 低於整體 $410、ROAS 6.25 高於整體 3.45、購買 59 筆 ≥ 50。預算 +10–15%，至少觀察 48 小時；之後若連續兩天 CPA 高於整體平均，回到原預算（R32、R33）", 12313, 59, 76905, 209, 6.25, "4.62%", 4.668, 0], ["A 社群", "1116 KOC_Mia 試投", "需觀察", "需觀察", "新投放，花費 $13,967 仍 0 購買，列需觀察，不代表素材有問題（R31）；有 57 次開始結帳卻 0 購買，先檢查追蹤設定與優惠碼。確認追蹤後，下一次檢視若仍無購買，先暫停測試。若已有購買，改依導購門檻評估。", 13967, 0, 0, "", 0, "1.91%", "", 0], ["C 短影音", "冬季保濕_挑戰賽", "需觀察", "需觀察", "新投放，花費 $8,119 仍 0 購買，列需觀察，不代表素材有問題（R31）。確認追蹤後，下一次檢視若仍無購買，先暫停測試。若已有購買，改依導購門檻評估。", 8119, 0, 0, "", 0, "1.98%", "", 0], ["A 社群", "1116冬季保濕-精華輪播", "新投放", "新投放", "新投放，不與上週比較（R30）；本週購買 37、ROAS 4.25。若花費達 $1,000 仍無購買，列需觀察。下週若 ROAS < 1，列暫停候選。若 CPA 低於導購整體、ROAS 高於導購整體且購買 ≥ 50 筆，列加碼候選。", 13603, 37, 57823, 368, 4.25, "3.13%", "", 0], ["A 社群", "1001 KOC_Kate 秋冬開箱", "符合加碼", "維持（排下週加碼）", "CPA $332 低於整體 $410、ROAS 4.07 高於整體 3.45、購買 58 筆 ≥ 50；受每週調整上限 3 支限制，本週先維持（R34）。下週重新評估，仍符合加碼條件且有調整名額才加碼。下週若 ROAS < 1，列暫停候選。若 CPA 低於導購整體、ROAS 高於導購整體且購買 ≥ 50 筆，列加碼候選。", 19261, 58, 78465, 332, 4.07, "3.6%", 4.0247, 0], ["A 社群", "1101課程預購-保濕3堂", "符合加碼", "維持（排下週加碼）", "CPA $312 低於整體 $410、ROAS 4.47 高於整體 3.45、購買 58 筆 ≥ 50；受每週調整上限 3 支限制，本週先維持（R34）。下週重新評估，仍符合加碼條件且有調整名額才加碼。下週若 ROAS < 1，列暫停候選。若 CPA 低於導購整體、ROAS 高於導購整體且購買 ≥ 50 筆，列加碼候選。", 18096, 58, 80975, 312, 4.47, "3.53%", 3.5931, 0], ["B 搜尋", "品牌字-lumi", "符合加碼", "維持（排下週加碼）", "CPA $141 低於整體 $410、ROAS 10.99 高於整體 3.45、購買 73 筆 ≥ 50；受每週調整上限 3 支限制，本週先維持（R34）。下週重新評估，仍符合加碼條件且有調整名額才加碼。下週若 ROAS < 1，列暫停候選。若 CPA 低於導購整體、ROAS 高於導購整體且購買 ≥ 50 筆，列加碼候選。", 10286, 73, 113025, 141, 10.99, "12.46%", 11.1198, 0], ["C 短影音", "秋冬保養_口播", "暫停候選", "維持（排下週暫停）", "ROAS 0.46 < 1；受每週調整上限限制，下週若仍低於門檻且有調整名額，再暫停。若達門檻，維持並重新評估。", 9080, 3, 4203, 3027, 0.46, "0.62%", 0.4606, 0], ["B 搜尋", "關鍵字-競品比較", "暫停候選", "維持（排下週暫停）", "ROAS 0.77 < 1；受每週調整上限限制，下週若仍低於門檻且有調整名額，再暫停。若達門檻，維持並重新評估。", 8116, 5, 6273, 1623, 0.77, "2.98%", 1.4747, 0], ["E 聯播網", "橫幅-秋冬保養", "暫停候選", "維持（排下週暫停）", "ROAS 0.48 < 1；受每週調整上限限制，下週若仍低於門檻且有調整名額，再暫停。若達門檻，維持並重新評估。", 7538, 3, 3627, 2513, 0.48, "0.6%", 0.1322, 0], ["E 聯播網", "原生-保濕精華文章", "暫停候選", "維持（排下週暫停）", "ROAS 0.00 < 1；受每週調整上限限制，下週若仍低於門檻且有調整名額，再暫停。若達門檻，維持並重新評估。", 6834, 0, 0, "", 0, "0.7%", 0, 0], ["C 短影音", "KOC_Kate_開箱短版", "維持", "維持", "CPA $272、ROAS 4.72，未達加碼或暫停條件。下週若 ROAS < 1，列暫停候選。若 CPA 低於導購整體、ROAS 高於導購整體且購買 ≥ 50 筆，列加碼候選。", 10895, 40, 51472, 272, 4.72, "1.58%", 5.523, 0], ["B 搜尋", "關鍵字-台北臉部保養課程", "維持", "維持", "CPA $376、ROAS 3.77，未達加碼或暫停條件。下週若 ROAS < 1，列暫停候選。若 CPA 低於導購整體、ROAS 高於導購整體且購買 ≥ 50 筆，列加碼候選。", 10519, 28, 39632, 376, 3.77, "3.92%", 4.1552, 0], ["C 短影音", "課程預購_15秒", "維持", "維持", "CPA $457、ROAS 2.96，未達加碼或暫停條件。下週若 ROAS < 1，列暫停候選。若 CPA 低於導購整體、ROAS 高於導購整體且購買 ≥ 50 筆，列加碼候選。", 9607, 21, 28443, 457, 2.96, "1.47%", 4.1825, 0], ["D 通訊軟體", "加好友送購物金", "看好友數", "維持", "看好友加入數：42 人，每人 $160。下週若好友加入數下降且每位好友成本上升，先檢查受眾及加好友流程，再決定是否減量（R35）。", 6738, 1, 1371, 6738, 0.2, "0.95%", 0.5573, 42], ["E 聯播網", "橫幅-再行銷全商品", "維持", "維持", "CPA $685、ROAS 2.00，未達加碼或暫停條件。下週若 ROAS < 1，列暫停候選。若 CPA 低於導購整體、ROAS 高於導購整體且購買 ≥ 50 筆，列加碼候選。", 6162, 9, 12320, 685, 2, "0.87%", 3.7502, 0], ["D 通訊軟體", "好友限定-課程預購", "維持", "維持", "CPA $214、ROAS 6.58，未達加碼或暫停條件。下週若 ROAS < 1，列暫停候選。若 CPA 低於導購整體、ROAS 高於導購整體且購買 ≥ 50 筆，列加碼候選。", 6006, 28, 39549, 214, 6.58, "2.1%", 7.4013, 0], ["A 社群", "1112回購提醒-再行銷", "維持", "維持", "CPA $358、ROAS 3.80，未達加碼或暫停條件。下週若 ROAS < 1，列暫停候選。若 CPA 低於導購整體、ROAS 高於導購整體且購買 ≥ 50 筆，列加碼候選。", 5375, 15, 20446, 358, 3.8, "2.81%", 3.9175, 0]], "notes": [["說明"], ["報告週期 2026-11-16～2026-11-22，比較 2026-11-09～2026-11-15；出報告日 2026-11-27"], ["欄位依 config/platforms.toml 對照；平台 B「轉換」視為購買；平台 E 花費含 5% 營業稅，已 ÷1.05 還原"], ["全平台總花費含加好友廣告。CPA、ROAS 與加碼門檻採導購廣告口徑（R35）"], ["加碼：CPA < 整體、ROAS > 整體、購買 ≥ 50（R32）"], ["需觀察：新素材花費 ≥ $1,000 且 0 購買（R31）"], ["暫停候選：ROAS < 1.0（假設）；每週加碼＋暫停合計 ≤ 3 支（R34，假設）"], ["暫停重測與好友成本的複查條件為本方案建議，需行銷審閱。"], ["購買數與購買金額為各平台後台自行回報（R29）"], ["資料品質：A 社群｜1112回購提醒-再行銷 狀態為「已完成」但本週仍花費 $5,375（系統以花費判斷）"], ["上週有投、本週停止：A 社群｜1106雙11預熱-全館2件折輪播"]], "ref": [["平台", "花費", "曝光", "點擊", "購買數", "購買金額", "投放天數", "CPA", "ROAS", "CTR"], ["A 社群", 82396, 401346, 12342, 207, 308302, 5, 398, 3.74, "3.08%"], ["B 搜尋", 29263, 71170, 3778, 102, 142950, 5, 287, 4.89, "5.31%"], ["C 短影音", 26395, 284947, 3977, 45, 58106, 5, 587, 2.2, "1.4%"], ["D 通訊軟體", 8490, 59192, 1217, 48, 72567, 5, 177, 8.55, "2.06%"], ["E 聯播網", 14525, 245444, 1748, 12, 15674, 5, 1210, 1.08, "0.71%"]], "plan": [["編號", "優惠名稱", "優惠類型", "開始日", "結束日", "需優惠碼", "代碼／前綴", "每碼可用次數", "每會員限用次數", "可否與自動折扣併用", "審核狀態", "訂單使用次數（10/1–11/27）"], ["P2601", "新年開運滿額折", "滿額折", "2026-01-01", "2026-01-05", "否", "", "", "", "—", "審核通過", ""], ["P2602", "情人節雙人課程", "組合價", "2026-02-10", "2026-02-14", "否", "", "", "", "—", "審核通過", ""], ["P2603", "婦女節限定碼", "活動碼", "2026-03-06", "2026-03-08", "是", "lumi婦女節", "不限", "1", "可", "審核通過", 0], ["P2604", "春季換季任 2 件 9 折", "全館折扣", "2026-03-09", "2026-03-22", "否", "", "", "", "—", "審核通過", ""], ["P2605", "母親節贈品活動", "贈品", "2026-05-01", "2026-05-10", "否", "", "", "", "—", "審核通過", ""], ["P2606", "618 年中慶", "滿額折", "2026-06-15", "2026-06-18", "否", "", "", "", "—", "審核通過", ""], ["P2607", "夏日防曬第二件 6 折", "組合價", "2026-07-01", "2026-07-31", "否", "", "", "", "—", "審核通過", ""], ["P2608", "品牌週年慶", "全館折扣", "2026-09-01", "2026-09-10", "否", "", "", "", "—", "審核通過", ""], ["P2609", "99 美力前哨站", "購物金", "2026-09-06", "2026-09-08", "否", "", "", "", "—", "審核通過", ""], ["P2610", "99 煥顏購物節快閃", "組合價", "2026-09-09", "2026-09-11", "否", "", "", "", "—", "審核通過", ""], ["P2611", "換季保養預備", "全館折扣", "2026-09-11", "2026-09-30", "否", "", "", "", "—", "審核通過", ""], ["P2612", "KOC Kate 合作", "KOC 碼", "2026-09-01", "2026-09-30", "是", "lumiKate", "不限", "不限", "可", "審核通過", 0], ["P2613", "KOC Mia 合作", "KOC 碼", "2026-09-01", "2026-09-30", "是", "lumiMia", "不限", "不限", "可", "審核通過", 0], ["P2614", "中秋限定碼", "活動碼", "2026-09-25", "2026-09-27", "是", "lumi中秋", "不限", "1", "可", "審核通過", 0], ["P2615", "月底療癒補給", "購物金", "2026-09-28", "2026-09-30", "否", "", "", "", "—", "審核通過", ""], ["P2616", "雙十國慶滿額折", "滿額折", "2026-10-08", "2026-10-11", "否", "", "", "", "—", "審核通過", ""], ["P2617", "新品積雪草首購禮", "贈品", "2026-10-15", "2026-11-15", "否", "", "", "", "—", "審核通過", ""], ["P2618", "會員生日禮", "活動碼", "2026-01-01", "2026-12-31", "是", "lumi生日禮", "不限", "1（限壽星當月）", "可", "審核通過", 121], ["P2619", "KOC Kate 秋冬合作", "KOC 碼", "2026-10-01", "2026-12-31", "是", "lumiKate冬", "不限", "不限", "可", "審核通過", 337], ["P2620", "秋冬保濕課程預購", "組合價", "2026-11-01", "2026-12-10", "否", "", "", "", "—", "審核通過", ""], ["P2621", "LINE 好友加入禮", "購物金", "2026-03-01", "2026-12-31", "否", "", "", "", "—", "審核通過", ""], ["P2622", "美容空間週年 課程 8 折", "課程折扣", "2026-12-18", "2026-12-20", "否", "", "", "", "—", "審核通過", ""], ["P2623", "12 月全館滿額折", "滿額折", "2026-12-01", "2026-12-31", "否", "", "", "", "—", "退回", ""], ["P2624", "萬聖節任 2 件折 $150", "全館折扣", "2026-10-29", "2026-10-31", "否", "", "", "", "—", "審核通過", ""], ["P2625", "雙11 全館任 2 件折 $200", "全館折扣", "2026-11-09", "2026-11-11", "否", "", "", "", "—", "審核通過", ""], ["P2626", "黑五到網購星期一限定碼", "活動碼", "2026-11-27", "2026-12-01", "是", "lumi黑五", "不限", "1", "不可", "審核通過", 2], ["P2627", "KOC Mia 冬季合作", "KOC 碼", "2026-11-16", "2026-12-31", "是", "lumiMia冬", "不限", "不限", "可", "審核通過", 0], ["P2628", "聖誕節全館任 3 件 7 折", "全館折扣", "2026-12-20", "2026-12-25", "否", "", "", "", "—", "審核通過", ""], ["D261202", "抗老緊緻深層雙享組", "組合價", "2026-12-11", "2026-12-17", "否", "", "", "", "—", "審核通過", ""], ["D261203", "跨年煥顏迎新折扣", "活動碼", "2026-12-26", "2026-12-31", "是", "lumi跨年", "不限", "1", "可", "審核通過", 0], ["D261204", "雙件修護保濕賞", "全館折扣", "2026-12-01", "2026-12-07", "否", "", "", "", "—", "審核通過", ""]], "week": "11/16–11/22", "prevWeek": "11/09–11/15", "dataUntil": "2026-11-27"};
+// 「優惠規劃（參考）」暫用的內建資料（2026 年優惠規劃＋訂單使用次數至 11/27）。待 Python 規劃表更新檔補上「訂單使用次數」後改讀 GitHub（B-9）。
+// 投廣週報已改讀 GitHub 上 Python 產出的 xlsx（見 syncWeekFromGithub_），不再內建。
+var PLAN_SEED = {"plan":[["編號","優惠名稱","優惠類型","開始日","結束日","需優惠碼","代碼／前綴","每碼可用次數","每會員限用次數","可否與自動折扣併用","審核狀態","訂單使用次數（10/1–11/27）"],["P2601","新年開運滿額折","滿額折","2026-01-01","2026-01-05","否","","","","—","審核通過",""],["P2602","情人節雙人課程","組合價","2026-02-10","2026-02-14","否","","","","—","審核通過",""],["P2603","婦女節限定碼","活動碼","2026-03-06","2026-03-08","是","lumi婦女節","不限","1","可","審核通過",0],["P2604","春季換季任 2 件 9 折","全館折扣","2026-03-09","2026-03-22","否","","","","—","審核通過",""],["P2605","母親節贈品活動","贈品","2026-05-01","2026-05-10","否","","","","—","審核通過",""],["P2606","618 年中慶","滿額折","2026-06-15","2026-06-18","否","","","","—","審核通過",""],["P2607","夏日防曬第二件 6 折","組合價","2026-07-01","2026-07-31","否","","","","—","審核通過",""],["P2608","品牌週年慶","全館折扣","2026-09-01","2026-09-10","否","","","","—","審核通過",""],["P2609","99 美力前哨站","購物金","2026-09-06","2026-09-08","否","","","","—","審核通過",""],["P2610","99 煥顏購物節快閃","組合價","2026-09-09","2026-09-11","否","","","","—","審核通過",""],["P2611","換季保養預備","全館折扣","2026-09-11","2026-09-30","否","","","","—","審核通過",""],["P2612","KOC Kate 合作","KOC 碼","2026-09-01","2026-09-30","是","lumiKate","不限","不限","可","審核通過",0],["P2613","KOC Mia 合作","KOC 碼","2026-09-01","2026-09-30","是","lumiMia","不限","不限","可","審核通過",0],["P2614","中秋限定碼","活動碼","2026-09-25","2026-09-27","是","lumi中秋","不限","1","可","審核通過",0],["P2615","月底療癒補給","購物金","2026-09-28","2026-09-30","否","","","","—","審核通過",""],["P2616","雙十國慶滿額折","滿額折","2026-10-08","2026-10-11","否","","","","—","審核通過",""],["P2617","新品積雪草首購禮","贈品","2026-10-15","2026-11-15","否","","","","—","審核通過",""],["P2618","會員生日禮","活動碼","2026-01-01","2026-12-31","是","lumi生日禮","不限","1（限壽星當月）","可","審核通過",121],["P2619","KOC Kate 秋冬合作","KOC 碼","2026-10-01","2026-12-31","是","lumiKate冬","不限","不限","可","審核通過",337],["P2620","秋冬保濕課程預購","組合價","2026-11-01","2026-12-10","否","","","","—","審核通過",""],["P2621","LINE 好友加入禮","購物金","2026-03-01","2026-12-31","否","","","","—","審核通過",""],["P2622","美容空間週年 課程 8 折","課程折扣","2026-12-18","2026-12-20","否","","","","—","審核通過",""],["P2623","12 月全館滿額折","滿額折","2026-12-01","2026-12-31","否","","","","—","退回",""],["P2624","萬聖節任 2 件折 $150","全館折扣","2026-10-29","2026-10-31","否","","","","—","審核通過",""],["P2625","雙11 全館任 2 件折 $200","全館折扣","2026-11-09","2026-11-11","否","","","","—","審核通過",""],["P2626","黑五到網購星期一限定碼","活動碼","2026-11-27","2026-12-01","是","lumi黑五","不限","1","不可","審核通過",2],["P2627","KOC Mia 冬季合作","KOC 碼","2026-11-16","2026-12-31","是","lumiMia冬","不限","不限","可","審核通過",0],["P2628","聖誕節全館任 3 件 7 折","全館折扣","2026-12-20","2026-12-25","否","","","","—","審核通過",""],["D261202","抗老緊緻深層雙享組","組合價","2026-12-11","2026-12-17","否","","","","—","審核通過",""],["D261203","跨年煥顏迎新折扣","活動碼","2026-12-26","2026-12-31","是","lumi跨年","不限","1","可","審核通過",0],["D261204","雙件修護保濕賞","全館折扣","2026-12-01","2026-12-07","否","","","","—","審核通過",""]],"dataUntil":"2026-11-27"};
 
 /* ---------------- 觸發 ---------------- */
 function onOpen(e) {
   SpreadsheetApp.getUi().createMenu('lumi')
     .addItem('更新儀表板', 'refreshDashboard')
-    .addItem('重建資料分頁（投廣週報／優惠規劃）', 'rebuildDataTabs')
+    .addItem('從 GitHub 更新投廣週報', 'rebuildDataTabs')
     .addToUi();
   remoteAddMenu_();
   try { refresh_(); } catch (err) { console.error(err); }
@@ -45,11 +46,10 @@ function refreshDashboard() {
 }
 
 function rebuildDataTabs() {
-  var ui = SpreadsheetApp.getUi();
-  var ok = ui.alert('重建資料分頁', '會用程式內建資料覆蓋「投廣週報」「優惠規劃（參考）」兩個分頁（不影響活動主檔）。確定？', ui.ButtonSet.OK_CANCEL);
-  if (ok !== ui.Button.OK) return;
-  writeSeedTabs_(true);
+  // 立刻從 GitHub 讀最新的 Python 週報（略過 10 分鐘快取），再更新儀表板
+  syncWeekFromGithub_(true);
   refresh_();
+  SpreadsheetApp.getActive().toast('已從 GitHub 更新投廣週報', 'lumi', 3);
 }
 
 /* ---------------- 主流程 ---------------- */
@@ -62,6 +62,7 @@ function refresh_() {
 function refreshLocked_() {
   var ss = SpreadsheetApp.getActive();
   writeSeedTabs_(false);
+  try { syncWeekFromGithub_(false); } catch (err) { console.warn('週報同步：' + err.message); }
   var cfg = readSettings_(ss);
   var master = readMaster_(ss);
   var plan = readTable_(ss.getSheetByName(PLAN), '編號');
@@ -81,6 +82,9 @@ function refreshLocked_() {
   var chartData = sectionProfit_(d, week, coupon, plan, cfg);
   chartData.plat = week.platforms.map(function (p) { return [p['平台'], Number(p['ROAS']) || 0, Number((week.overallMap['導購 廣告投資報酬率 ROAS'] || {}).cur) || 0]; });
   var g = function (k) { return week.overallMap[k] || {}; };
+  var pm = String(week.period || '').match(/^(\S+)（比較 (\S+)）/);
+  chartData.curLabel = pm ? '本週 ' + pm[1] : '本週';
+  chartData.prevLabel = pm ? '上週 ' + pm[2] : '上週';
   chartData.week = [
     ['花費（千元）', Math.round((Number(g('導購 花費').cur) || 0) / 1000), Math.round((Number(g('導購 花費').prev) || 0) / 1000)],
     ['購買數', Number(g('導購 購買數').cur) || 0, Number(g('導購 購買數').prev) || 0]
@@ -101,7 +105,7 @@ function drawCharts_(ss, sh, row, cd) {
   var ds = ss.getSheetByName(CHART) || ss.insertSheet(CHART);
   ds.clear();
   var a = [['平台', '本週 ROAS', '整體平均 ROAS']].concat(cd.plat);
-  var b = [['', '本週 11/16–22', '上週 11/09–15']].concat(cd.week);
+  var b = [['', cd.curLabel || '本週', cd.prevLabel || '上週']].concat(cd.week);
   var c = [['素材', '估算淨貢獻']].concat(cd.cre);
   ds.getRange(1, 1, a.length, 3).setValues(a);
   ds.getRange(1, 5, b.length, 3).setValues(b);
@@ -307,6 +311,14 @@ function sectionWeek_(d, week, today) {
   friends.forEach(function (r) {
     d.row(['👥 加好友廣告另計', r['平台'], r['素材'], '花費 $' + fmtNum_(r['花費']) + '、好友加入 ' + r['好友加入數'] + ' 人、每位好友 $' + fmtNum_(Math.round(r['花費'] / r['好友加入數'])) + '；看好友數，不用購買判斷，不算進整體平均', '', '', '', '', '', 'R35'], 'risk', null, { mergeFrom: 3, mergeTo: 8 });
   });
+  // 建議新增素材與測試方向（逐字稿 7:50「也要建議要不要新增素材、要測什麼」）
+  if (week.suggest && week.suggest.length) {
+    d.row(['建議新增素材與測試方向（R28，AI 初稿，行銷看過再改）', '', '', '', '', '', '', '', '', ''], 'sub');
+    d.row(['類別', '建議內容', '', '', '', '', '', '', '', '規則'], 'label');
+    week.suggest.forEach(function (s) {
+      d.row(['💡 新增素材', s['建議'], '', '', '', '', '', '', '', 'R28'], 'risk', null, { mergeFrom: 1, mergeTo: 8 });
+    });
+  }
   // 本週一到今天參考（逐字稿 6:47：附上當作決策參考，不跟上週比）
   if (week.ref && week.ref.length && today) {
     var mon = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -446,7 +458,8 @@ function readWeek_(sh) {
   });
   res.platforms = block('【各平台】');
   res.detail = block('【素材明細】');
-  res.ref = block('【本週至今參考（不比較）】'); // 本週一到今天參考（R26）
+  res.ref = block('【本週至今參考（不比較）】');
+  res.suggest = block('【新增素材建議】'); // R28 建議新增素材、要測什麼 // 本週一到今天參考（R26）
   return res;
 }
 
@@ -502,31 +515,114 @@ function writeSeedTabs_(force) {
     s.getRange('A1:C1').setFontWeight('bold').setBackground('#e8eaed');
     s.autoResizeColumns(1, 3);
   }
-  if (force || !ss.getSheetByName(WEEK)) {
-    var w = ss.getSheetByName(WEEK) || ss.insertSheet(WEEK);
-    w.clear();
-    var blocks = [['投廣週報 ' + SEED.week + '（比較 ' + SEED.prevWeek + '）'], ['資料來源：Python 週報（lumi/outputs）；購買數與購買金額為各平台後台自行回報（R29）'], []];
-    var add = function (title, table) { blocks.push([title]); table.forEach(function (r) { blocks.push(r); }); blocks.push([]); };
-    add('【整體】', SEED.overall); add('【各平台】', SEED.platforms); add('【素材明細】', SEED.detail);
-    add('【本週至今參考（不比較）】', SEED.ref); add('【資料說明】', SEED.notes);
-    var width = Math.max.apply(null, blocks.map(function (r) { return r.length; }));
-    var grid = blocks.map(function (r) { var x = r.slice(); while (x.length < width) x.push(''); return x; });
-    w.getRange(1, 1, grid.length, width).setValues(grid);
-    w.getRange(1, 1).setFontSize(14).setFontWeight('bold');
-    for (var i = 0; i < grid.length; i++) if (/^【/.test(grid[i][0])) {
-      w.getRange(i + 1, 1).setFontWeight('bold').setFontColor('#1a73e8');
-      w.getRange(i + 2, 1, 1, width).setFontWeight('bold').setBackground('#e8eaed');
-    }
-    w.setColumnWidth(5, 420);
-  }
+  // 投廣週報改由 syncWeekFromGithub_() 從 GitHub 讀 Python 產出（B-8）
   if (force || !ss.getSheetByName(PLAN)) {
     var p = ss.getSheetByName(PLAN) || ss.insertSheet(PLAN);
     p.clear();
-    p.getRange(1, 1, SEED.plan.length, SEED.plan[0].length).setValues(SEED.plan);
-    p.getRange(1, 1, 1, SEED.plan[0].length).setFontWeight('bold').setBackground('#e8eaed');
+    p.getRange(1, 1, PLAN_SEED.plan.length, PLAN_SEED.plan[0].length).setValues(PLAN_SEED.plan);
+    p.getRange(1, 1, 1, PLAN_SEED.plan[0].length).setFontWeight('bold').setBackground('#e8eaed');
     p.setFrozenRows(1);
-    p.getRange(2, 4, SEED.plan.length - 1, 2).setNumberFormat('yyyy-mm-dd');
+    p.getRange(2, 4, PLAN_SEED.plan.length - 1, 2).setNumberFormat('yyyy-mm-dd');
   }
+}
+
+/* ---------------- 投廣週報：讀 GitHub 上 Python 產出的 xlsx（B-8） ---------------- */
+var GH_RAW = 'https://raw.githubusercontent.com/Linnnj1207/ecommerce-campaign-automation/main/outputs/';
+var WEEK_SYNC_SEC = 600; // 10 分鐘內不重複下載
+
+/** 報告週期＝「今天」的上一週週一～週日（逐字稿 6:47），對應 Python 檔名 投廣週報_<週一>_<週日>.xlsx */
+function weekFileName_(today) {
+  var mon = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7) - 7);
+  var sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  return '投廣週報_' + fmtDate_(mon) + '_' + fmtDate_(sun) + '.xlsx';
+}
+
+/** 下載 GitHub 上的週報 xlsx，照原本格式寫進「投廣週報」分頁；儀表板與網頁都讀這個分頁 */
+function syncWeekFromGithub_(force) {
+  var cache = CacheService.getDocumentCache();
+  if (!force && cache.get('lumi_week_sync')) return;
+  var ss = SpreadsheetApp.getActive();
+  var name = weekFileName_(readSettings_(ss).today);
+  var res = UrlFetchApp.fetch(GH_RAW + encodeURIComponent(name), { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new Error('GitHub 找不到 ' + name + '（' + res.getResponseCode() + '），沿用分頁現有資料');
+  var book = readXlsx_(res.getBlob());
+  ['整體', '各平台', '素材明細'].forEach(function (n) { if (!book[n] || book[n].length < 2) throw new Error(name + ' 缺少工作表：' + n); });
+  var head = book['整體'][0];
+  var cur = String(head[1] || '').replace(/^本週\s*/, ''), prev = String(head[2] || '').replace(/^上週\s*/, '');
+  var blocks = [['投廣週報 ' + cur + '（比較 ' + prev + '）'],
+    ['資料來源：GitHub outputs/' + name + '（Python 週報，' + Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm') + ' 讀入）；購買數與購買金額為各平台後台自行回報（R29）'], []];
+  var add = function (title, table) { if (!table || !table.length) return; blocks.push([title]); table.forEach(function (r) { blocks.push(r); }); blocks.push([]); };
+  add('【整體】', book['整體']);
+  add('【各平台】', book['各平台']);
+  add('【素材明細】', book['素材明細']);
+  add('【本週至今參考（不比較）】', book['本週至今參考']);
+  var sug = suggestLines_(book['主管摘要'] || []);
+  if (sug.length) add('【新增素材建議】', [['建議']].concat(sug.map(function (s) { return [s]; })));
+  add('【資料說明】', book['資料說明']);
+  var width = Math.max.apply(null, blocks.map(function (r) { return r.length; }));
+  var grid = blocks.map(function (r) { var x = r.slice(); while (x.length < width) x.push(''); return x; });
+  var w = ss.getSheetByName(WEEK) || ss.insertSheet(WEEK);
+  w.clear();
+  w.getRange(1, 1, grid.length, width).setValues(grid);
+  w.getRange(1, 1).setFontSize(14).setFontWeight('bold');
+  for (var i = 0; i < grid.length; i++) if (/^【/.test(String(grid[i][0]))) {
+    w.getRange(i + 1, 1).setFontWeight('bold').setFontColor('#1a73e8');
+    w.getRange(i + 2, 1, 1, width).setFontWeight('bold').setBackground('#e8eaed');
+  }
+  cache.put('lumi_week_sync', '1', WEEK_SYNC_SEC);
+}
+
+/** 主管摘要裡「■ 新增素材建議」底下的每一條（・開頭） */
+function suggestLines_(rows) {
+  var out = [], on = false;
+  rows.forEach(function (r) {
+    var s = String((r || []).filter(function (x) { return x !== ''; })[0] || '').trim();
+    if (!s) return;
+    if (/^■/.test(s)) { on = s.indexOf('新增素材建議') >= 0; return; }
+    if (on && /^・/.test(s)) out.push(s.replace(/^・\s*/, ''));
+  });
+  return out;
+}
+
+/** 讀 xlsx：回傳 { 工作表名稱: 二維陣列 }（數字欄轉成數字） */
+function readXlsx_(blob) {
+  var files = {};
+  Utilities.unzip(blob.setContentType('application/zip')).forEach(function (p) { files[p.getName()] = p; });
+  var ns = XmlService.getNamespace('http://schemas.openxmlformats.org/spreadsheetml/2006/main');
+  var rns = XmlService.getNamespace('r', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships');
+  var xml = function (n) { return XmlService.parse(files[n].getDataAsString('UTF-8')).getRootElement(); };
+  var txt = function (el) { var s = ''; el.getDescendants().forEach(function (d) { if (d.getType() === XmlService.ContentTypes.TEXT) s += d.asText().getText(); }); return s; };
+  var shared = [];
+  if (files['xl/sharedStrings.xml']) xml('xl/sharedStrings.xml').getChildren('si', ns).forEach(function (si) { shared.push(txt(si)); });
+  var rels = {};
+  xml('xl/_rels/workbook.xml.rels').getChildren().forEach(function (r) { rels[r.getAttribute('Id').getValue()] = r.getAttribute('Target').getValue(); });
+  var out = {};
+  xml('xl/workbook.xml').getChild('sheets', ns).getChildren('sheet', ns).forEach(function (s) {
+    var path = 'xl/' + rels[s.getAttribute('id', rns).getValue()].replace(/^\/?xl\//, '');
+    if (!files[path]) return;
+    var rows = [];
+    XmlService.parse(files[path].getDataAsString('UTF-8')).getRootElement().getChild('sheetData', ns).getChildren('row', ns).forEach(function (row) {
+      var cellsOut = [];
+      row.getChildren('c', ns).forEach(function (c) {
+        var ref = c.getAttribute('r').getValue().replace(/\d+/g, ''), idx = 0;
+        for (var k = 0; k < ref.length; k++) idx = idx * 26 + (ref.charCodeAt(k) - 64);
+        var t = c.getAttribute('t') ? c.getAttribute('t').getValue() : '', v = '';
+        if (t === 'inlineStr') v = txt(c);
+        else {
+          var ve = c.getChild('v', ns); v = ve ? ve.getText() : '';
+          if (t === 's') v = shared[Number(v)] || '';
+          else if (t !== 'str' && t !== 'b' && v !== '' && !isNaN(Number(v))) v = Number(v);
+        }
+        cellsOut[idx - 1] = v;
+      });
+      for (var j = 0; j < cellsOut.length; j++) if (cellsOut[j] === undefined) cellsOut[j] = '';
+      rows[Number(row.getAttribute('r').getValue()) - 1] = cellsOut;
+    });
+    for (var i = 0; i < rows.length; i++) if (!rows[i]) rows[i] = [];
+    out[s.getAttribute('name').getValue()] = rows;
+  });
+  return out;
 }
 
 /* ---------------- 版面輸出 ---------------- */
