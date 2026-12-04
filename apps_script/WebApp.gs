@@ -62,6 +62,11 @@ function webDashSections_(ss) {
 /** 網頁呼叫：每檔活動的細節（點開活動時用） */
 function webGetData(noCache, refresh) {
   // refresh＝true：先執行「程式碼.gs」的 refresh_()，等同在試算表勾「🔄 立即更新」
+  if (refresh && typeof syncWeekFromGithub_ === 'function') {
+    // 按「立即更新」一律重新抓 GitHub 上最新的 Python 週報（不受 10 分鐘快取限制）
+    try { syncWeekFromGithub_(true); } catch (e) { console.warn('週報同步：' + e.message); }
+    if (typeof syncScaleFromGithub_ === 'function') { try { syncScaleFromGithub_(true); } catch (e) { console.warn('加碼追蹤同步：' + e.message); } }
+  }
   if (refresh && typeof refresh_ === 'function') refresh_();
   var ss = SpreadsheetApp.getActive();
   var today = webToday_(ss);
