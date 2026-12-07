@@ -183,6 +183,7 @@ square: files['方圖'] || '', story: files['直圖'] || '',
     week: week,
     dash: webDashSections_(ss),
     decisions: webReadDecisions_(ss),
+weekSend: webReadWeekSend_(ss),
     greenMargin: webGreenMargin_(ss),
     coupons: webCoupons_(ss, campaigns, month, noCache),
     scale: webReadScale_(ss),
@@ -478,6 +479,115 @@ var m = String(v).match(/-?[\d.]+/);
 if (!m) return null;
 var x = Number(m[0]);
 return String(v).indexOf('%') >= 0 || Math.abs(x) > 1 ? x / 100 : x;
+}
+
+/* ---------------- 人做決定：週報審閱完成，送出給主管 ----------------
+ * 逐字稿 6:47「每週一早上我要出一份投廣週報給主管」、7:50「AI 先寫好，我看過再改」、
+ * 9:39「主管只看最前面的重點跟調整建議」、11:06「整理、計算、通知…希望不用我自己來」。
+ * 行銷把本週每支加碼／暫停都採納或不採納後，按一下：整理主管版摘要 → 記「週報送出紀錄」→ 呼叫 n8n「週報給主管」推 LINE。
+ * 五樓電腦沒開時回傳摘要文字，讓行銷複製後自己用 LINE 傳。LINE 金鑰只放在 n8n，這裡不碰 LINE。
+ */
+var WEB_SEND_TAB = '週報送出紀錄';
+var WEB_SEND_JOB = 'lumi-weekly-manager'; // n8n「週報給主管」流程的 webhook 路徑
+
+/** 本週要決定的加碼／暫停（同儀表板「本週調整建議」）與目前的決定 */
+function webWeekActions_(ss, week) {
+var wk = webReadWeek_(ss), dec = webReadDecisions_(ss);
+return wk.actions.filter(function (a) { return /^(加碼|暫停)$/.test(String(a.action).trim()); }).map(function (a) {
+return { platform: a.platform, ad: a.ad, action: String(a.action).trim(), decision: dec[week + '|' + a.platform + '|' + a.ad] || null };
+});
+}
+
+/** 投廣週報分頁【新增素材建議】的條數 */
+function webWeekSuggestCount_(ss) {
+var sh = ss.getSheetByName('投廣週報');
+if (!sh) return 0;
+var v = sh.getDataRange().getDisplayValues(), n = 0, on = false;
+for (var i = 0; i < v.length; i++) {
+var a = String(v[i][0]).trim();
+if (/^【/.test(a)) { if (on) break; on = a === '【新增素材建議】'; continue; }
+if (on && a && a !== '建議') n++;
+if (on && !a) break;
+}
+return n;
+}
+
+/** 主管版 LINE 摘要：整體重點＋行銷採納的建議＋主管檢視連結 */
+function webManagerSummary_(ss, week, acts) {
+var wk = webReadWeek_(ss);
+var get = function (re) { return wk.overall.filter(function (x) { return re.test(String(x.name)); })[0] || {}; };
+var money = function (v) { var n = Number(String(v).replace(/[^0-9.\-]/g, '')); return String(v) === '' || isNaN(n) ? String(v) : '$' + n.toLocaleString('en-US'); };
+var pick = function (a, b) { var x = get(a); return x.name ? x : get(b); };
+var sp = pick(/導購.*花費/, /花費/), buy = pick(/導購.*購買數/, /購買數/), ro = pick(/導購.*ROAS/, /ROAS/); // 與網頁「投廣週報摘要」一致：用導購，不含加好友廣告
+var lines = ['【投廣週報｜' + week + '】行銷已確認'];
+lines.push('📊 花費 ' + money(sp.now) + '｜購買 ' + (buy.now || '') + ' 筆｜ROAS ' + (ro.now || '') + '（上週 ' + (ro.prev || '') + (ro.diff ? '，' + ro.diff : '') + '）');
+var yes = acts.filter(function (a) { return a.decision.decision === '採納'; });
+var no = acts.filter(function (a) { return a.decision.decision === '不採納'; });
+lines.push('✅ 本週調整：');
+if (!yes.length) lines.push('・本週不調整');
+yes.forEach(function (a) {
+var d = a.decision, up = /加碼/.test(a.action);
+lines.push('・' + (up ? '⬆ 加碼 ' : '⏸ 暫停 ') + a.platform + ' ' + a.ad + (up && d.budgetFrom ? '（' + money(d.budgetFrom) + ' → ' + money(d.budgetTo) + '）' : ''));
+});
+if (no.length) lines.push('✖ 不採納：' + no.map(function (a) { return a.platform + ' ' + a.ad; }).join('、'));
+var sug = webWeekSuggestCount_(ss);
+if (sug) lines.push('💡 新增素材建議 ' + sug + ' 則');
+var link = ScriptApp.getService().getUrl() + '?role=manager';
+lines.push('👉 看完整重點：' + link);
+return { text: lines.join('\n'), link: link };
+}
+
+/** 呼叫五樓電腦 n8n 的 webhook（金鑰同 Remote.gs：指令碼屬性 N8N_BASE、N8N_KEY） */
+function webCallN8n_(job, payload) {
+var props = PropertiesService.getScriptProperties(), base = props.getProperty('N8N_BASE'), key = props.getProperty('N8N_KEY');
+if (!base || !key) return { ok: false, message: '指令碼屬性還沒設定 N8N_BASE、N8N_KEY' };
+var res;
+try {
+res = UrlFetchApp.fetch(base.replace(/\/+$/, '') + '/webhook/' + job, {
+method: 'post', contentType: 'application/json',
+headers: { 'X-Lumi-Key': key, 'ngrok-skip-browser-warning': '1' },
+payload: JSON.stringify(payload), muteHttpExceptions: true
+});
+} catch (e) {
+return { ok: false, message: '五樓電腦連不到（' + e.message + '）' };
+}
+var code = res.getResponseCode(), body = res.getContentText().slice(0, 500);
+if (code === 200) return { ok: true, message: '已用 LINE 送出給主管' };
+if (/ERR_NGROK|ngrok/i.test(body) && !/webhook/i.test(body)) return { ok: false, message: '五樓電腦沒開（ngrok 連不到，' + code + '）' };
+if (code === 401 || code === 403) return { ok: false, message: '金鑰不對（' + code + '），請檢查 N8N_KEY' };
+if (code === 404) return { ok: false, message: '五樓電腦有開，但 n8n 還沒有啟用「週報給主管」流程（404）' };
+return { ok: false, message: '五樓電腦連不到（' + code + '）' };
+}
+
+/** 網頁按「審閱完成，送出給主管」 */
+function webSendToManager(week) {
+var lock = LockService.getDocumentLock();
+if (!lock.tryLock(10000)) throw new Error('有人正在送出，請稍後再試');
+try {
+var ss = SpreadsheetApp.getActive();
+week = String(week || '').trim();
+var acts = webWeekActions_(ss, week);
+if (!acts.length) throw new Error('本週沒有加碼／暫停建議可送出');
+var pending = acts.filter(function (a) { return !a.decision; });
+if (pending.length) throw new Error('還有 ' + pending.length + ' 支沒決定：' + pending.map(function (a) { return a.platform + ' ' + a.ad; }).join('、') + '。每支加碼／暫停都要採納或不採納，才能送出給主管（逐字稿 7:50）');
+var s = webManagerSummary_(ss, week, acts);
+var r = webCallN8n_(WEB_SEND_JOB, { source: 'apps-script', week: week, text: s.text, link: s.link });
+var now = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm');
+webTab_(ss, WEB_SEND_TAB, ['時間', '週期', '狀態', '內容', '說明', '操作者'])
+.appendRow([now, week, r.ok ? '已送出' : '未送出（請手動轉傳）', s.text, r.message, Session.getActiveUser().getEmail() || '']);
+SpreadsheetApp.flush();
+return { sent: r.ok, message: r.message, text: s.text, link: s.link, time: now, weekSend: webReadWeekSend_(ss) };
+} finally {
+lock.releaseLock();
+}
+}
+
+/** 「週報送出紀錄」：同一週以最後一筆為準 */
+function webReadWeekSend_(ss) {
+var sh = ss.getSheetByName(WEB_SEND_TAB), out = {};
+if (!sh || sh.getLastRow() < 2) return out;
+sh.getRange(2, 1, sh.getLastRow() - 1, 3).getDisplayValues().forEach(function (r) { out[r[1]] = { time: r[0], status: r[2] }; });
+return out;
 }
 
 /* ---------------- 人做決定：改短影音腳本、改文案（R20–R25） ---------------- */
