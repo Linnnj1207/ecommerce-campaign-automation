@@ -147,6 +147,7 @@ function steps(c){
   var cr=c.creative, img=!!(cr.square&&cr.story), vid=!cr.needVideo||!!cr.video;
   s.push({k:'素材',cls:img&&vid?'ok':(cr.square||cr.story||cr.video?'warn':''),
           t:(cr.square?'✔':'○')+' 方圖 '+(cr.story?'✔':'○')+' 直圖'+(cr.needVideo?' '+(cr.video?'✔':'○')+' 短影音':'')});
+if(staleAny(c)){var ls=s[s.length-1]; ls.cls='bad'; ls.t='⚠ 舊版素材｜'+ls.t;}
   if(c.perf) s.push({k:'上線／成效',cls:'ok',t:'✔ ROAS '+c.perf.roas});
   else if(c.live==='run') s.push({k:'上線／成效',cls:'warn',t:'▶ 進行中｜等週報回填'});
   else if(c.live==='done') s.push({k:'上線／成效',cls:'warn',t:'已結束｜等週報回填'});
@@ -412,6 +413,13 @@ function toggle(i){
   if(!d.innerHTML) d.innerHTML=detail(DATA.campaigns[i]);
   el.classList.toggle('open');
 }
+/* R05 素材綁定核准版本：✔ 最新版／⚠ 舊版 */
+function verTag(c,k){var v=c.creative.ver; if(!v||!v.cur) return ''; var f=(v.of||{})[k]; if(f===undefined) return '';
+if(f===v.cur) return '<div><span class="badge ok" style="font-size:11px">✔ 最新版（'+esc(f)+'）</span></div>';
+if(f) return '<div><span class="badge bad" style="font-size:11px">⚠ 舊版 '+esc(f)+'，不可使用（目前核准 '+esc(v.cur)+'）</span></div>';
+return '<div><span class="badge warn" style="font-size:11px">檔名沒有版本號，無法確認是否為最新版</span></div>';}
+function videoKey(c){var v=c.creative.ver; return (v&&v.of&&v.of['短影音_有聲']!==undefined)?'短影音_有聲':'短影音';}
+function staleAny(c){var v=c.creative.ver; if(!v||!v.cur) return false; return Object.keys(v.of||{}).some(function(k){return v.of[k]&&v.of[k]!==v.cur;});}
 function detail(c){
   var p=c.proposal, r=c.review, h='<div class="grid2">';
   // 提案
@@ -436,11 +444,12 @@ function detail(c){
   else{
     var cr=c.creative;
     h+='<div class="media">'+
-       (cr.square?'<figure><a href="'+esc(cr.square)+'"><img src="'+esc(cr.square)+'" loading="lazy"></a>方圖 1:1</figure>':'<figure class="muted">○ 方圖未產出</figure>')+
-       (cr.story?'<figure><a href="'+esc(cr.story)+'"><img src="'+esc(cr.story)+'" loading="lazy"></a>限動直圖 9:16</figure>':'<figure class="muted">○ 直圖未產出</figure>')+
-       (cr.needVideo?(cr.video?'<figure><video src="'+esc(cr.video)+'" controls preload="metadata" playsinline></video>短影音（9:16）</figure>':'<figure class="muted">○ 短影音未產出</figure>'):'')+
+       (cr.square?'<figure><a href="'+esc(cr.square)+'"><img src="'+esc(cr.square)+'" loading="lazy"></a>方圖 1:1'+verTag(c,'方圖')+'</figure>':'<figure class="muted">○ 方圖未產出</figure>')+
+       (cr.story?'<figure><a href="'+esc(cr.story)+'"><img src="'+esc(cr.story)+'" loading="lazy"></a>限動直圖 9:16'+verTag(c,'直圖')+'</figure>':'<figure class="muted">○ 直圖未產出</figure>')+
+       (cr.needVideo?(cr.video?'<figure><video src="'+esc(cr.video)+'" controls preload="metadata" playsinline></video>短影音（9:16）'+verTag(c,videoKey(c))+'</figure>':'<figure class="muted">○ 短影音未產出</figure>'):'')+
        '</div>';
-    if(cr.needVideo&&cr.script) h+='<div id="scr-'+c.id+'">'+scriptView(c)+'</div>';
+    if(cr.ver&&cr.ver.cur) h+='<div class="note">素材檔名帶著核准版本，網頁會比對活動主檔的「核准版本」，一致才顯示「✔ 最新版」（R05），避免設計拿到舊版。</div>';
+if(cr.needVideo&&cr.script) h+='<div id="scr-'+c.id+'">'+scriptView(c)+'</div>';
     if(cr.copy.length){
       h+='<h3 style="margin-top:16px">各平台文案 <small class="muted" style="font-weight:400;font-size:12px">'+(c.coupon.code?'需輸入碼的活動，除了搜尋標題、橫幅標語，都要寫出「'+esc(c.coupon.code)+'」（R22）':'')+'</small></h3>';
       cr.copy.forEach(function(x,j){h+=copyView(c,x,j)});
