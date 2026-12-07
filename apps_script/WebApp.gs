@@ -60,16 +60,40 @@ function webDashSections_(ss) {
 }
 
 /** 網頁呼叫：每檔活動的細節（點開活動時用） */
+function lumiReplayRevision_(ss) {
+  var sheet = ss.getSheetByName(WEEK);
+  if (!sheet) return '';
+  var row = sheet.getRange('A2:B2').getDisplayValues()[0];
+  return row[0] === '資料來源：n8n 現場重跑驗收' ? row[1] : '';
+}
+
 function webGetData(noCache, refresh) {
+  var ss = SpreadsheetApp.getActive();
+  var revision = lumiReplayRevision_(ss);
+  if (revision) {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(15000);
+    try {
+      var props = PropertiesService.getScriptProperties();
+      if (props.getProperty('lumi_replay_revision') !== revision) {
+        refreshLocked_(ss, true);
+        SpreadsheetApp.flush();
+        props.setProperty('lumi_replay_revision', revision);
+      }
+    } finally {
+      lock.releaseLock();
+    }
+  }
   // refresh＝true：先執行「程式碼.gs」的 refresh_()，等同在試算表勾「🔄 立即更新」
-  if (refresh && typeof syncWeekFromGithub_ === 'function') {
-    // 按「立即更新」一律重新抓 GitHub 上最新的 Python 週報（不受 10 分鐘快取限制）
-    try { syncWeekFromGithub_(true); } catch (e) { console.warn('週報同步：' + e.message); }
+  if (refresh) {
+    // 有 n8n 回寫週報時，沿用該週報並繼續更新儀表板。
+    if (!revision && typeof syncWeekFromGithub_ === 'function') {
+      try { syncWeekFromGithub_(true); } catch (e) { console.warn('週報同步：' + e.message); }
+    }
     if (typeof syncScaleFromGithub_ === 'function') { try { syncScaleFromGithub_(true); } catch (e) { console.warn('加碼追蹤同步：' + e.message); } }
 if (typeof syncPlanFromGithub_ === 'function') { try { syncPlanFromGithub_(true); } catch (e) { console.warn('優惠規劃同步：' + e.message); } }
   }
   if (refresh && typeof refresh_ === 'function') refresh_();
-  var ss = SpreadsheetApp.getActive();
   var today = webToday_(ss);
   var master = webReadMaster_(ss);
   var month = webMonth_(master);
