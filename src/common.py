@@ -21,6 +21,11 @@ OUT = ROOT / "outputs"
 OUT.mkdir(exist_ok=True)
 
 
+def is_approval_reference(proposal: str, version: str) -> bool:
+    """Validate the campaign and version used in December output filenames."""
+    return bool(re.fullmatch(r"D2612[0-9]{2}", proposal) and re.fullmatch(r"v[1-9][0-9]*", version))
+
+
 def load_config(name: str) -> dict:
     with open(CONF / name, "rb") as f:
         return tomllib.load(f)
