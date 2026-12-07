@@ -192,6 +192,12 @@ def check(creatives: list[dict], approved: pd.DataFrame) -> list[str]:
             if not str(c.get(k, "")).strip():
                 errors.append(f"{pid}：缺少「{k}」")
         script = c.get("短影音腳本")
+        prompts = [(k, c.get(k, "")) for k in ["模特參考圖提示詞", "方圖提示詞", "直圖提示詞"]] + \
+                  [(f"分鏡 {s.get('秒數')} 影片提示詞", s.get("影片提示詞", ""))
+                   for s in ((script or {}).get("分鏡") or []) if isinstance(s, dict)]
+        for k, p in prompts:  # 程式補的「不拿飲料酒杯」那句不算
+            if m := ALCOHOL.search(str(p).replace(NO_DRINK, "")):
+                errors.append(f"{pid}：「{k}」出現酒類（{m[0]}），保養品廣告不宜，請改成拿商品或其他道具")
         if "短影音" in plats:
             scenes = (script or {}).get("分鏡") or []
             if not scenes:
@@ -308,7 +314,49 @@ def run_copy(args, approved, folder):
 def parse_json_any(text: str) -> list[dict]:
     text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
     data = json.loads(text)
-    return data["素材"] if isinstance(data, dict) else data
+    return enforce_image_rules(data["素材"] if isinstance(data, dict) else data)
+
+
+# ---------- 生圖提示詞的固定規則（R23）----------
+# Gemini 不一定照提示做，這幾條由程式補上，重新產生也不會掉（以前是產完再手動改 md）
+NO_DRINK = "She is not holding any drink or wine glass."
+NO_TEXT = "No text, no letters, no logos."
+FACE_UP = "Her face in the upper half of the image."
+TAIPEI = "The city in the background is Taipei, Taiwan, with Taipei 101 in the skyline."
+HEX = re.compile(r"\s*\(?#[0-9A-Fa-f]{6}\)?")  # 色碼會被畫成字，刪掉，只留顏色文字
+CITY = re.compile(r"\b(city|cities|skyline|cityscape|downtown|urban|skyscrapers?|fireworks?)\b", re.I)
+ALCOHOL = re.compile(r"\b(champagne|wine|cocktails?|beer|alcohol\w*|liquor|toast(?:ing)?)\b", re.I)
+
+
+def fix_prompt(text: str, face: bool) -> str:
+    """刪色碼；缺的固定句補在最後：不拿飲料酒杯、（方圖直圖）臉在上半部、城市場景是台北、不要字。"""
+    t = HEX.sub("", str(text or "")).strip()
+    if not t:
+        return t  # 空的交給 check 報錯，不要補成只有固定句的提示詞
+    low = t.lower()
+    add = []
+    if "not holding any drink" not in low:
+        add.append(NO_DRINK)
+    if face and "upper half" not in low:
+        add.append(FACE_UP)
+    if CITY.search(t) and "taipei" not in low:
+        add.append(TAIPEI)
+    if "no text" not in low:
+        add.append(NO_TEXT)
+    return " ".join([t.rstrip(), *add]) if add else t
+
+
+def enforce_image_rules(creatives: list[dict]) -> list[dict]:
+    for c in creatives:
+        if not isinstance(c, dict):
+            continue
+        for k, face in (("模特參考圖提示詞", False), ("方圖提示詞", True), ("直圖提示詞", True)):
+            if k in c:
+                c[k] = fix_prompt(c[k], face)
+        for s in ((c.get("短影音腳本") or {}).get("分鏡") or []):
+            if isinstance(s, dict) and s.get("影片提示詞"):
+                s["影片提示詞"] = fix_prompt(s["影片提示詞"], False)
+    return creatives
 
 
 # ============================================================
