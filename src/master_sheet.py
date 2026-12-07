@@ -7,12 +7,15 @@
 1. --master 檔案（或 LUMI_MASTER_FILE）：從試算表「檔案 → 下載」的 xlsx 或 csv（離線、展示用）
 2. LUMI_SHEET_ID ＋ GOOGLE_APPLICATION_CREDENTIALS（服務帳戶金鑰 JSON 的路徑）：
    直接讀 Google Sheets API（試算表要「共用」給服務帳戶的信箱，檢視者即可）
-   寫在環境變數或專案根目錄 .env；金鑰檔放本機，不要 commit。
+3. 只有 LUMI_SHEET_ID（不用金鑰）：試算表開「知道連結的使用者可檢視」後，直接下載活動主檔 CSV。
+   另設 LUMI_SHEET_GID（活動主檔分頁網址 #gid= 後面的數字）最準；沒設就依分頁名稱下載。
+以上寫在環境變數或專案根目錄 .env；LUMI_SHEET_ID 填 ID 或整個試算表網址都可以。金鑰檔放本機，不要 commit。
 都沒有 → 回傳 None，由呼叫端決定要不要退回提案 CSV。
 """
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from urllib.parse import quote
 
@@ -76,6 +79,37 @@ def _from_api(sheet_id: str, cred: str) -> pd.DataFrame:
     return _table(res.json().get("values", []))
 
 
+def _from_public(sheet_id: str, gid: str) -> pd.DataFrame:
+    """試算表開了「知道連結的使用者可檢視」時，不用金鑰直接下載 CSV。
+
+    有 gid 用 export（照儲存格原樣）；沒有 gid 才用 gviz 依分頁名稱下載
+    （gviz 會猜欄位型別，同一欄混文字和數字時可能漏值，建議設 LUMI_SHEET_GID）。
+    """
+    import io
+    import urllib.error
+    import urllib.request
+    base = f"https://docs.google.com/spreadsheets/d/{quote(sheet_id, safe='')}"
+    url = (f"{base}/export?format=csv&gid={quote(gid, safe='')}" if gid
+           else f"{base}/gviz/tq?tqx=out:csv&headers=0&sheet={quote(TAB, safe='')}")
+    req = urllib.request.Request(url, headers={"User-Agent": "lumi-automation"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as res:
+            ctype, body = res.headers.get("Content-Type", ""), res.read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"下載活動主檔 CSV 失敗（HTTP {e.code}）：請確認試算表 ID、分頁 gid，"
+                           "以及試算表已開「知道連結的使用者可檢視」") from None
+    if "text/html" in ctype:  # 沒公開時 Google 會回登入頁，不是 CSV
+        raise RuntimeError("下載到的是 Google 登入頁不是 CSV：試算表還沒開「知道連結的使用者可檢視」")
+    raw = pd.read_csv(io.BytesIO(body), header=None, dtype=str, encoding="utf-8")
+    return _table(raw.fillna("").values.tolist())
+
+
+def sheet_id_of(value: str) -> str:
+    """LUMI_SHEET_ID 可以填 ID，也可以直接貼整個試算表網址。"""
+    m = re.search(r"/spreadsheets/d/([A-Za-z0-9_-]+)", value)
+    return m[1] if m else value.strip()
+
+
 def read_master(file: str | None = None) -> tuple[pd.DataFrame, str] | None:
     """回傳（活動編號、審核狀態、送審版本、核准版本 的表, 來源說明）；沒設定時回傳 None。
 
@@ -86,10 +120,12 @@ def read_master(file: str | None = None) -> tuple[pd.DataFrame, str] | None:
         p = Path(file)
         p = p if p.is_absolute() else ROOT / p
         return _from_file(p), f"活動主檔匯出檔 {p.name}"
-    sheet_id, cred = env("LUMI_SHEET_ID"), env("GOOGLE_APPLICATION_CREDENTIALS")
+    sheet_id, cred = sheet_id_of(env("LUMI_SHEET_ID")), env("GOOGLE_APPLICATION_CREDENTIALS")
     if sheet_id and cred:
         cred = cred if Path(cred).is_absolute() else str(ROOT / cred)
-        return _from_api(sheet_id, cred), "Google 試算表「活動主檔」"
+        return _from_api(sheet_id, cred), "Google 試算表「活動主檔」（服務帳戶）"
+    if sheet_id:
+        return _from_public(sheet_id, env("LUMI_SHEET_GID")), "Google 試算表「活動主檔」（公開連結 CSV）"
     return None
 
 
