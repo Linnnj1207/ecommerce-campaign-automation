@@ -32,6 +32,7 @@ import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 
 from common import OUT, ROOT, load_config
+from master_sheet import read_master
 from proposal_gen import GeminiChat
 
 PLATFORM_ITEMS = {
@@ -46,9 +47,46 @@ SHORT_ITEMS = ("標題", "標語")
 FONT_DIR = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
 
 
-def load_approved(path: Path, month: str) -> tuple[pd.DataFrame, list[str]]:
+def sync_master(props: pd.DataFrame, master_file: str | None) -> pd.DataFrame:
+    """R05、R08：審核狀態與核准版本以活動主檔為準，提案 CSV 只提供提案內容。
+
+    主管在 LINE 核准 v2 後，lumi 06 只改活動主檔，CSV 還是 v1；不同步就會照舊版做素材。
+    沒設定活動主檔時退回 CSV（離線展示），並提醒版本可能不是最新。
+    """
+    try:
+        got = read_master(master_file)
+    except Exception as e:  # 有設定卻讀不到：停下來，不默默用 CSV 的舊版本
+        raise SystemExit(f"讀不到活動主檔，為避免用舊版本做素材，已停止：{e}\n"
+                         "（確定要用提案 CSV 的話，暫時拿掉 LUMI_SHEET_ID／LUMI_MASTER_FILE 設定再跑）")
+    if got is None:
+        print("提醒：沒有設定活動主檔（LUMI_SHEET_ID 或 --master），審核狀態與核准版本改讀提案 CSV，"
+              "LINE 核准的新版本可能還沒反映")
+        return props
+    master, source = got
+    m = master.set_index("活動編號")
+    props = props.copy()
+    if "核准版本" not in props:
+        props["核准版本"] = ""
+    found = props["提案編號"].isin(m.index)
+    for pid in props.loc[~found, "提案編號"]:
+        print(f"提醒：{pid} 不在活動主檔，視為未核准（R08）")
+    props.loc[~found, "審核狀態"] = "不在活動主檔"
+    ids = props.loc[found, "提案編號"]
+    for col in ("審核狀態", "核准版本"):
+        old = props.loc[found, col].astype(str).str.strip()
+        new = ids.map(m[col]).astype(str).str.strip()
+        for pid, a, b in zip(ids, old, new):
+            if a.lower() != b.lower():
+                print(f"  {pid} {col}：提案 CSV「{a}」→ 活動主檔「{b}」")
+        props.loc[found, col] = new.values
+    print(f"審核狀態與核准版本已依{source}（{found.sum()} 檔）")
+    return props
+
+
+def load_approved(path: Path, month: str, master_file: str | None = None) -> tuple[pd.DataFrame, list[str]]:
     props = pd.read_csv(path, encoding="utf-8-sig", dtype=str).fillna("")
-    skipped = [f"{r['提案編號']} {r['活動名稱']}：審核狀態「{r['審核狀態']}」，未核准不做素材（R08）"
+    props = sync_master(props, master_file)
+    skipped =[f"{r['提案編號']} {r['活動名稱']}：審核狀態「{r['審核狀態']}」，未核准不做素材（R08）"
                for r in props.to_dict("records") if r["審核狀態"] != "審核通過"]
     approved = props[props["審核狀態"] == "審核通過"].copy()
     # 優惠碼以產碼結果為準，需輸入碼的提案必須先通過產碼檢核。
@@ -69,7 +107,7 @@ def load_approved(path: Path, month: str) -> tuple[pd.DataFrame, list[str]]:
 def apply_versions(approved: pd.DataFrame, overrides: str | None) -> pd.DataFrame:
     """R05：素材綁定活動主檔的「核准版本」。
 
-    來源優先順序：--versions D261203=v2 → 提案 CSV 的「核准版本」欄 → v1
+    來源優先順序：--versions D261203=v2 → 活動主檔的「核准版本」欄（sync_master 已帶入；\n    沒設定主檔時才是提案 CSV 的欄位）→ v1
     （主檔規則：第一次送審版本空白即為 v1，退回再送才會 +1）。
     """
     approved = approved.copy()
@@ -748,7 +786,8 @@ def main():
     ap.add_argument("--clip-start", help="video：影片片段從第幾秒開始取，例如 1=4.5,2=1（預設取中段）")
     ap.add_argument("--music", help="audio：背景音樂檔（mp3、wav，或含聲音的 mp4）")
     ap.add_argument("--music-start", type=float, help="audio：音樂從第幾秒開始（預設自動找最飽滿的一段）")
-    ap.add_argument("--versions", help="核准版本，例如 D261203=v2,D261204=v1（預設讀提案 CSV 的「核准版本」欄，空白為 v1）")
+    ap.add_argument("--versions", help="核准版本，例如 D261203=v2,D261204=v1（預設讀活動主檔的「核准版本」欄，空白為 v1）")
+    ap.add_argument("--master", help="活動主檔匯出的 xlsx／csv（沒連 Google 試算表時用；預設讀 LUMI_SHEET_ID）")
     ap.add_argument("--month", default="2026-12")
     ap.add_argument("--proposals", help="提案 CSV（預設 data/提案_<月份>_AI草稿.csv）")
     ap.add_argument("--from-json", help="copy：不呼叫 API，改讀存下的 Gemini 回應")
@@ -757,7 +796,7 @@ def main():
 
     path = Path(args.proposals) if args.proposals else ROOT / "data" / f"提案_{args.month}_AI草稿.csv"
     path = path if path.is_absolute() else ROOT / path
-    approved, skipped = load_approved(path, args.month)
+    approved, skipped = load_approved(path, args.month, args.master)
     approved = apply_versions(approved, args.versions) if not approved.empty else approved
     for s in skipped:
         print(f"略過 {s}")

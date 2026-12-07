@@ -1,0 +1,93 @@
+"""讀 Google 試算表「活動主檔」的審核欄位（唯讀）。
+
+主管在 LINE 核准後，n8n「lumi 06」只回寫活動主檔（審核狀態、送審版本、核准版本），
+提案 CSV 不會跟著改。所以素材要以活動主檔為準，否則 v2 核准後還會照 v1 做（R05、R08）。
+
+讀取方式（依序）：
+1. --master 檔案（或 LUMI_MASTER_FILE）：從試算表「檔案 → 下載」的 xlsx 或 csv（離線、展示用）
+2. LUMI_SHEET_ID ＋ GOOGLE_APPLICATION_CREDENTIALS（服務帳戶金鑰 JSON 的路徑）：
+   直接讀 Google Sheets API（試算表要「共用」給服務帳戶的信箱，檢視者即可）
+   寫在環境變數或專案根目錄 .env；金鑰檔放本機，不要 commit。
+都沒有 → 回傳 None，由呼叫端決定要不要退回提案 CSV。
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from urllib.parse import quote
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+KEY = "活動編號"
+FIELDS = ["審核狀態", "送審版本", "核准版本"]
+
+
+def env(name: str, default: str = "") -> str:
+    """環境變數優先，其次專案根目錄 .env（與 Gemini 金鑰同一份）。"""
+    if os.environ.get(name):
+        return os.environ[name]
+    f = ROOT / ".env"
+    if f.exists():
+        for line in f.read_text(encoding="utf-8").splitlines():
+            k, _, v = line.partition("=")
+            if k.strip() == name and v.strip():
+                return v.strip().strip('"').strip("'")
+    return default
+
+
+TAB = env("LUMI_SHEET_TAB", "活動主檔")
+
+
+def _table(rows: list[list]) -> pd.DataFrame:
+    """找有「活動編號」的那列當表頭（主檔上方有說明列），回傳 活動編號＋審核欄位。"""
+    rows = [[str(c).strip() for c in (r or [])] for r in rows]
+    h = next((i for i, r in enumerate(rows[:20]) if KEY in r), None)
+    if h is None:
+        raise ValueError(f"{TAB} 前 20 列找不到「{KEY}」表頭")
+    head = rows[h]
+    missing = [c for c in [KEY, *FIELDS] if c not in head]
+    if missing:
+        raise ValueError(f"{TAB} 缺少欄位：{'、'.join(missing)}")
+    idx = {c: head.index(c) for c in [KEY, *FIELDS]}
+    out = [{c: (r[j] if j < len(r) else "") for c, j in idx.items()} for r in rows[h + 1:]]
+    df = pd.DataFrame(out, columns=[KEY, *FIELDS])
+    return df[df[KEY].ne("")].drop_duplicates(KEY, keep="first")
+
+
+def _from_file(path: Path) -> pd.DataFrame:
+    if path.suffix.lower() in (".xlsx", ".xlsm"):
+        raw = pd.read_excel(path, sheet_name=TAB, header=None, dtype=str)
+    else:
+        raw = pd.read_csv(path, header=None, dtype=str, encoding="utf-8-sig")
+    return _table(raw.fillna("").values.tolist())
+
+
+def _from_api(sheet_id: str, cred: str) -> pd.DataFrame:
+    from google.auth.transport.requests import AuthorizedSession
+    from google.oauth2 import service_account
+    creds = service_account.Credentials.from_service_account_file(
+        cred, scopes=["https://www.googleapis.com/auth/spreadsheets.readonly"])
+    url = (f"https://sheets.googleapis.com/v4/spreadsheets/{sheet_id}/values/"
+           f"{quote(TAB + '!A1:ZZ', safe='')}")
+    res = AuthorizedSession(creds).get(url, params={"valueRenderOption": "FORMATTED_VALUE"}, timeout=20)
+    if res.status_code != 200:
+        raise RuntimeError(f"Google Sheets 回應 {res.status_code}：{res.text[:200]}")
+    return _table(res.json().get("values", []))
+
+
+def read_master(file: str | None = None) -> tuple[pd.DataFrame, str] | None:
+    """回傳（活動編號、審核狀態、送審版本、核准版本 的表, 來源說明）；沒設定時回傳 None。
+
+    有設定卻讀不到會丟例外，不默默退回 CSV（避免用到舊版）。
+    """
+    file = file or env("LUMI_MASTER_FILE")
+    if file:
+        p = Path(file)
+        p = p if p.is_absolute() else ROOT / p
+        return _from_file(p), f"活動主檔匯出檔 {p.name}"
+    sheet_id, cred = env("LUMI_SHEET_ID"), env("GOOGLE_APPLICATION_CREDENTIALS")
+    if sheet_id and cred:
+        cred = cred if Path(cred).is_absolute() else str(ROOT / cred)
+        return _from_api(sheet_id, cred), "Google 試算表「活動主檔」"
+    return None
