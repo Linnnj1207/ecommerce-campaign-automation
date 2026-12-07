@@ -45,25 +45,28 @@ function refreshDashboard() {
 }
 
 function rebuildDataTabs() {
-  // 立刻從 GitHub 讀最新的 Python 週報（略過 10 分鐘快取），再更新儀表板
-  syncWeekFromGithub_(true);
+  var ss = SpreadsheetApp.getActive();
+  var revision = lumiReplayRevision_(ss);
+  if (!revision) syncWeekFromGithub_(true);
   try { syncScaleFromGithub_(true); } catch (err) { console.warn('加碼追蹤同步：' + err.message); }
 try { syncPlanFromGithub_(true); } catch (err) { console.warn('優惠規劃同步：' + err.message); }
   refresh_();
-  SpreadsheetApp.getActive().toast('已從 GitHub 更新週報、加碼追蹤與優惠規劃', 'lumi', 3);
+  ss.toast(revision ? '已保留 n8n 週報並從 GitHub 更新加碼追蹤與優惠規劃' : '已從 GitHub 更新週報、加碼追蹤與優惠規劃', 'lumi', 3);
 }
 
 /* ---------------- 主流程 ---------------- */
 function refresh_() {
-  var lock = LockService.getDocumentLock();
+  var lock = LockService.getScriptLock();
   if (!lock.tryLock(200)) return;                       // 已有另一個更新在跑（例如打開檔案時兩個觸發同時發生）
   try { refreshLocked_(); } finally { lock.releaseLock(); }
 }
 
-function refreshLocked_() {
-  var ss = SpreadsheetApp.getActive();
+function refreshLocked_(ss, replayOnly) {
+  ss = ss || SpreadsheetApp.getActive();
   writeSeedTabs_(false);
-  try { syncWeekFromGithub_(false); } catch (err) { console.warn('週報同步：' + err.message); }
+  if (!replayOnly && !lumiReplayRevision_(ss)) {
+    try { syncWeekFromGithub_(false); } catch (err) { console.warn('週報同步：' + err.message); }
+  }
   try { syncScaleFromGithub_(false); } catch (err) { console.warn('加碼追蹤同步：' + err.message); }
 try { syncPlanFromGithub_(false); } catch (err) { console.warn('優惠規劃同步：' + err.message); }
   var cfg = readSettings_(ss);
@@ -98,7 +101,8 @@ try { syncPlanFromGithub_(false); } catch (err) { console.warn('優惠規劃同�
 
   d.flush(ss);
   drawCharts_(ss, ss.getSheetByName(DASH), anchor, chartData);
-  CacheService.getDocumentCache().put('lumi_dash_recent', '1', 120);
+  var cache = CacheService.getDocumentCache();
+  if (cache) cache.put('lumi_dash_recent', '1', 120);
 }
 
 /* ---------------- ⑦ 圖表 ---------------- */
@@ -319,7 +323,7 @@ function sectionWeek_(d, week, today) {
     d.row(['建議新增素材與測試方向（R28，AI 初稿，行銷看過再改）', '', '', '', '', '', '', '', '', ''], 'sub');
     d.row(['類別', '建議內容', '', '', '', '', '', '', '', '規則'], 'label');
     week.suggest.forEach(function (s) {
-      d.row(['💡 新增素材', s['建議'], '', '', '', '', '', '', '', 'R28'], 'risk', null, { mergeFrom: 1, mergeTo: 8 });
+      d.row(['💡 新增素材', String(s['建議'] || '').replace(/^\s*・\s*/, ''), '', '', '', '', '', '', '', 'R28'], 'risk', null, { mergeFrom: 1, mergeTo: 8 });
     });
   }
   // 本週一到今天參考（逐字稿 6:47：附上當作決策參考，不跟上週比）
