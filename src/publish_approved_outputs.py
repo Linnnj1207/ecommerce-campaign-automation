@@ -25,6 +25,7 @@ def approved_output_paths(root: Path, proposal: str, version: str) -> list[Path]
         Path("outputs/優惠碼設定_2026-12.xlsx"),
         Path("outputs/2026年優惠規劃_更新.xlsx"),
         media / "文案_2026-12.xlsx",
+        media / "生圖提示詞_2026-12.md",
         media / "素材_AI回應_2026-12.json",
         media / "成品" / f"{prefix}_方圖.png",
         media / "成品" / f"{prefix}_直圖.png",
