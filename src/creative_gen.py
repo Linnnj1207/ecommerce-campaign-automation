@@ -32,7 +32,7 @@ import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 
 from common import OUT, ROOT, load_config
-from master_sheet import read_master
+from master_sheet import sync_master
 from proposal_gen import GeminiChat
 
 PLATFORM_ITEMS = {
@@ -45,42 +45,6 @@ PLATFORM_ITEMS = {
 # 這些項目太短放不下碼，其他項目一定要寫出碼（R22）
 SHORT_ITEMS = ("標題", "標語")
 FONT_DIR = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
-
-
-def sync_master(props: pd.DataFrame, master_file: str | None) -> pd.DataFrame:
-    """R05、R08：審核狀態與核准版本以活動主檔為準，提案 CSV 只提供提案內容。
-
-    主管在 LINE 核准 v2 後，lumi 06 只改活動主檔，CSV 還是 v1；不同步就會照舊版做素材。
-    沒設定活動主檔時退回 CSV（離線展示），並提醒版本可能不是最新。
-    """
-    try:
-        got = read_master(master_file)
-    except Exception as e:  # 有設定卻讀不到：停下來，不默默用 CSV 的舊版本
-        raise SystemExit(f"讀不到活動主檔，為避免用舊版本做素材，已停止：{e}\n"
-                         "（確定要用提案 CSV 的話，暫時拿掉 LUMI_SHEET_ID／LUMI_MASTER_FILE 設定再跑）")
-    if got is None:
-        print("提醒：沒有設定活動主檔（LUMI_SHEET_ID 或 --master），審核狀態與核准版本改讀提案 CSV，"
-              "LINE 核准的新版本可能還沒反映")
-        return props
-    master, source = got
-    m = master.set_index("活動編號")
-    props = props.copy()
-    if "核准版本" not in props:
-        props["核准版本"] = ""
-    found = props["提案編號"].isin(m.index)
-    for pid in props.loc[~found, "提案編號"]:
-        print(f"提醒：{pid} 不在活動主檔，視為未核准（R08）")
-    props.loc[~found, "審核狀態"] = "不在活動主檔"
-    ids = props.loc[found, "提案編號"]
-    for col in ("審核狀態", "核准版本"):
-        old = props.loc[found, col].astype(str).str.strip()
-        new = ids.map(m[col]).astype(str).str.strip()
-        for pid, a, b in zip(ids, old, new):
-            if a.lower() != b.lower():
-                print(f"  {pid} {col}：提案 CSV「{a}」→ 活動主檔「{b}」")
-        props.loc[found, col] = new.values
-    print(f"審核狀態與核准版本已依{source}（{found.sum()} 檔）")
-    return props
 
 
 def load_approved(path: Path, month: str, master_file: str | None = None) -> tuple[pd.DataFrame, list[str]]:

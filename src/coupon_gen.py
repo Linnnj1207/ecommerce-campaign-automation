@@ -6,6 +6,7 @@
 
 規則：
 - 只處理「審核通過」的提案（R08）；草稿、待審、退回一律不產碼
+  審核狀態以活動主檔為準（LINE 審核只回寫主檔）；沒設定主檔時才用提案 CSV 的欄位
 - 只有需要結帳輸入的類型才產碼（R10）；其他類型列出「不需產碼」
 - 碼 = lumi + 代碼關鍵字，無空格，只能中文或半形英數（R12）
 - 與歷史碼（規劃表、訂單匯出）或本批重複時，自動加上年月尾碼並標示（R14）
@@ -27,12 +28,14 @@ import pandas as pd
 
 from common import OUT, ROOT, load_config, load_orders, load_products, load_promotions, parse_discount
 from margin import auto_discounts, worst_case
+from master_sheet import sync_master
 
 
 def main():
     ap = argparse.ArgumentParser(description="優惠碼產生器")
     ap.add_argument("--proposals", default="data/提案_2026-12_AI草稿.csv",
                     help="提案 CSV（預設與 run_all.py、creative_gen.py 相同，用系統產出的 AI 草稿）")
+    ap.add_argument("--master", help="活動主檔匯出的 xlsx／csv（沒連 Google 試算表時用；預設讀 LUMI_SHEET_ID）")
     args = ap.parse_args()
 
     rules = load_config("rules.toml")
@@ -42,6 +45,7 @@ def main():
     path = Path(args.proposals)
     path = path if path.is_absolute() else ROOT / path
     props = pd.read_csv(path, encoding="utf-8-sig", dtype=str).fillna("")
+    props = sync_master(props, args.master, task="產碼")  # R08：審核狀態以活動主檔為準
     for c in ["開始日", "結束日"]:
         props[c] = pd.to_datetime(props[c])
     month = props["開始日"].min().strftime("%Y-%m")
