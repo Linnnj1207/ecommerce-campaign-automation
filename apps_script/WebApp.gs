@@ -73,7 +73,10 @@ if (typeof syncPlanFromGithub_ === 'function') { try { syncPlanFromGithub_(true)
   var today = webToday_(ss);
   var master = webReadMaster_(ss);
   var month = webMonth_(master);
-  var gh = webGithub_(month, noCache);
+  // R05：素材綁定活動主檔的核准版本
+var verMap = {};
+master.forEach(function (r) { var v = String(r['核准版本'] || '').trim().toLowerCase(); if (v) verMap[String(r['活動編號'])] = v; });
+var gh = webGithub_(month, noCache, verMap);
   var week = webReadWeek_(ss);
   var edits = webReadEdits_(ss);
 
@@ -133,7 +136,8 @@ if (typeof syncPlanFromGithub_ === 'function') { try { syncPlanFromGithub_(true)
       // ④ 素材（R20–R25）
       creative: {
         status: r['素材狀態'] || '', release: r['製作放行'] || '',
-        square: files['方圖'] || '', story: files['直圖'] || '',
+        ver: (gh.vers || {})[id] || null,
+square: files['方圖'] || '', story: files['直圖'] || '',
         needVideo: needVideo, video: files['短影音_有聲'] || files['短影音'] || '',
         script: webMergeScript_(script, edits.scripts[id], r), copy: webMergeCopy_(id, gh.copy[id] || [], edits.copy, r)
       },
@@ -677,14 +681,14 @@ function webMonth_(master) {
 
 /* ---------------- GitHub（系統產出） ---------------- */
 
-function webGithub_(month, noCache) {
+function webGithub_(month, noCache, verMap) {
   var cache = CacheService.getScriptCache();
-  var key = 'web_gh_' + month;
+  var key = 'web_gh_' + month + '_' + Object.keys(verMap || {}).sort().map(function (k) { return k + verMap[k]; }).join('');
   if (!noCache) {
     var hit = cache.get(key);
     if (hit) return JSON.parse(hit);
   }
-  var res = { proposals: {}, files: {}, scripts: {}, copy: {}, error: '' };
+  var res = { proposals: {}, files: {}, vers: {}, scripts: {}, copy: {}, error: '' };
   var raw = 'https://raw.githubusercontent.com/' + WEB_REPO + '/' + WEB_BRANCH + '/';
   var dir = 'outputs/素材_' + month + '/';
   try {
@@ -703,13 +707,20 @@ function webGithub_(month, noCache) {
     // （不用 GitHub API，避免 Google 伺服器共用 IP 被限流）
     Object.keys(res.proposals).forEach(function (id) {
       var found = {};
-      [['方圖', ['png', 'jpg']], ['直圖', ['png', 'jpg']], ['短影音_有聲', ['mp4']], ['短影音', ['mp4']]].forEach(function (k) {
-        for (var i = 0; i < k[1].length; i++) {
-          var url = raw + encodeURI(dir + '成品/' + id + '_' + k[0] + '.' + k[1][i]);
-          if (webExists_(url)) { found[k[0]] = url; break; }
-        }
-      });
-      if (Object.keys(found).length) res.files[id] = found;
+      var cur = (verMap && verMap[id]) || '', n = Number(String(cur).replace(/\D/g, '')) || 0, vers = {};
+[['方圖', ['png', 'jpg']], ['直圖', ['png', 'jpg']], ['短影音_有聲', ['mp4']], ['短影音', ['mp4']]].forEach(function (k) {
+// R05 素材綁核准版本：先找「編號_核准版本_」的檔；沒有就往前找舊版本號（＝舊版素材）；都沒有才用沒版本號的舊檔名
+var tries = [];
+for (var v = n; v >= 1; v--) tries.push(['v' + v, id + '_v' + v + '_' + k[0]]);
+tries.push(['', id + '_' + k[0]]);
+for (var t = 0; t < tries.length && !found[k[0]]; t++) {
+for (var i = 0; i < k[1].length; i++) {
+var url = raw + encodeURI(dir + '成品/' + tries[t][1] + '.' + k[1][i]);
+if (webExists_(url)) { found[k[0]] = url; vers[k[0]] = tries[t][0]; break; }
+}
+}
+});
+if (Object.keys(found).length) { res.files[id] = found; res.vers[id] = { cur: cur, of: vers }; }
     });
     // 短影音腳本（R24：行銷確認後才做影片）
     Object.keys(res.proposals).forEach(function (id) {
