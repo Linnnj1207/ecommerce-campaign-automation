@@ -101,7 +101,11 @@ def _from_public(sheet_id: str, gid: str) -> pd.DataFrame:
     if "text/html" in ctype:  # 沒公開時 Google 會回登入頁，不是 CSV
         raise RuntimeError("下載到的是 Google 登入頁不是 CSV：試算表還沒開「知道連結的使用者可檢視」")
     raw = pd.read_csv(io.BytesIO(body), header=None, dtype=str, encoding="utf-8")
-    return _table(raw.fillna("").values.tolist())
+    try:
+        return _table(raw.fillna("").values.tolist())
+    except ValueError as e:
+        raise ValueError(f"{e}（LUMI_SHEET_GID={gid} 可能不是「{TAB}」分頁：打開該分頁，"
+                         "網址 #gid= 後面的數字才是）" if gid else str(e)) from None
 
 
 def sheet_id_of(value: str) -> str:
