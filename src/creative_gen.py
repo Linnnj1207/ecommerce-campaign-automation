@@ -211,6 +211,18 @@ def check(creatives: list[dict], approved: pd.DataFrame) -> list[str]:
     return errors
 
 
+def same_sheet(path: Path, sheet: str, table: pd.DataFrame) -> bool:
+    """既有 xlsx 的這個分頁，內容（全部當文字比）是否和 table 一樣。"""
+    if not path.exists():
+        return False
+    try:
+        old = pd.read_excel(path, sheet_name=sheet, dtype=str).fillna("")
+    except Exception:
+        return False
+    new = table.astype(str).replace({"None": "", "nan": ""})
+    return list(old.columns) == list(new.columns) and old.values.tolist() == new.values.tolist()
+
+
 def write_copy(creatives: list[dict], approved: pd.DataFrame, folder: Path, month: str, force: bool) -> list[Path]:
     folder.mkdir(parents=True, exist_ok=True)
     info = {r["提案編號"]: r for r in approved.to_dict("records")}
@@ -224,9 +236,11 @@ def write_copy(creatives: list[dict], approved: pd.DataFrame, folder: Path, mont
                          "內容": x.get("內容"), "字數": len(str(x.get("內容", ""))), "主標": r["主標"],
                          "副標": r["副標"], "優惠碼": r["優惠碼"]})
     xlsx = folder / f"文案_{month}.xlsx"
-    with pd.ExcelWriter(xlsx, engine="openpyxl") as w:
-        pd.DataFrame(rows).to_excel(w, sheet_name="文案", index=False)
-        w.sheets["文案"].column_dimensions["E"].width = 80
+    table = pd.DataFrame(rows)
+    if not same_sheet(xlsx, "文案", table):  # 內容一樣就不重寫（xlsx 每次存檔時間不同，會被 git 當成有改）
+        with pd.ExcelWriter(xlsx, engine="openpyxl") as w:
+            table.to_excel(w, sheet_name="文案", index=False)
+            w.sheets["文案"].column_dimensions["E"].width = 80
 
     md = [f"# {month} 生圖提示詞\n",
           "每一檔依序做三張，**方圖、直圖都要附上第 1 步的模特圖當參考**，才會是同一個人（R23）。\n",
@@ -252,6 +266,10 @@ def write_copy(creatives: list[dict], approved: pd.DataFrame, folder: Path, mont
         if r is None or not script:
             continue
         path = folder / f"腳本_{r['提案編號']}.md"
+        if path.exists() and read_script(path)[0] == "已確認":
+            # R24：行銷改過並確認的腳本是正式版本，--force 也不蓋（AI 初稿重產不出行銷的修改）
+            print(f"  {path.name} 行銷已確認，不覆蓋；要重寫請先把檔案裡的「狀態：已確認」改回「待確認」")
+            continue
         if path.exists() and not force:
             print(f"  {path.name} 已存在（可能行銷改過），不覆蓋；要重寫請加 --force")
             continue
@@ -314,7 +332,18 @@ def run_copy(args, approved, folder):
 def parse_json_any(text: str) -> list[dict]:
     text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
     data = json.loads(text)
-    return enforce_image_rules(data["素材"] if isinstance(data, dict) else data)
+    return enforce_image_rules(apply_prompt_overrides(data["素材"] if isinstance(data, dict) else data))
+
+
+def apply_prompt_overrides(creatives: list[dict]) -> list[dict]:
+    """config/rules.toml 的 [creative.prompt_override.<提案編號>]：行銷指定的畫面，取代 Gemini 寫的。"""
+    overrides = load_config("rules.toml").get("creative", {}).get("prompt_override", {})
+    for c in creatives:
+        if isinstance(c, dict):
+            for k, v in overrides.get(c.get("提案編號"), {}).items():
+                if k in ("模特參考圖提示詞", "方圖提示詞", "直圖提示詞"):
+                    c[k] = v
+    return creatives
 
 
 # ---------- 生圖提示詞的固定規則（R23）----------

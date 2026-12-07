@@ -76,3 +76,9 @@ pause_roas = 1.0
 friend_ad_keywords = ["加好友"]
 # 品牌字的量受品牌搜尋量限制，符合加碼條件時排在最後（假設，可清空）
 low_priority_keywords = ["品牌字"]
+
+[creative]
+# 指定某檔的生圖提示詞（行銷確認過的畫面），重產時直接用這段，不用 Gemini 寫的。
+# 固定規則（不拿飲料酒杯、臉在上半部、台北、No text）程式仍會檢查補上。
+[creative.prompt_override.D261203]
+"直圖提示詞" = "Using the same woman from the reference image, vertical 9:16 aspect ratio. She is joyfully holding up an unbranded frosted glass skincare serum bottle near her cheek, celebrating New Year's Eve with Taipei 101 fireworks and the Taipei city skyline at night behind her, falling golden confetti. She is not holding any drink or wine glass. Deep midnight navy blue sky with glittering gold bokeh. Her face and the bottle in the upper half of the image. Bottom 35% is clear and clean space. No text, no letters, no logos."
