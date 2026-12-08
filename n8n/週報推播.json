@@ -70,7 +70,7 @@
         "toEmail": "replace-with-email@example.invalid",
         "subject": "=lumi 投廣週報 {{ $json.week }}｜請行銷審閱",
         "emailFormat": "text",
-        "text": "=完整投廣週報見附件。請先到展示頁確認數據、修改調整建議，並按「採納」。審閱完成後，請將整體重點與確認後的調整建議轉傳主管。\n\n展示頁：https://script.google.com/macros/s/REPLACE_WITH_WEB_APP_DEPLOYMENT_ID/exec\n\n{{ $json.summary }}",
+        "text": "=完整投廣週報見附件。請先到展示頁確認數據、修改調整建議，並按「採納」。審閱完成後，請將整體重點與確認後的調整建議轉傳主管。\n\n展示頁：https://script.google.com/macros/s/AKfycbw6qL0Fsl-2xQnqWqxYgGEwut36M6ilquyisidjD7no5LEVSbxeSUHemaHVPbjYiCMI/exec\n\n{{ $json.summary }}",
         "options": {
           "fileAttachments": "report"
         }
@@ -112,7 +112,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\"to\": \"REPLACE_WITH_LINE_USER_ID_1\", \"messages\": [{\"type\": \"text\", \"text\": \"【lumi 投廣週報｜待審閱】\\n完整 Excel 週報已寄到您的信箱。請開啟下方頁面，核對本週成效，視需要修改調整建議，再對您同意的項目按「採納」。\\n\\n開啟週報頁面\\nhttps://script.google.com/macros/s/REPLACE_WITH_WEB_APP_DEPLOYMENT_ID/exec\\n\\n審核完請在網頁按送出給主管\"}]}",
+        "jsonBody": "{\"to\": \"REPLACE_WITH_LINE_USER_ID_1\", \"messages\": [{\"type\": \"text\", \"text\": \"【lumi 投廣週報｜待審閱】\\n完整 Excel 週報已寄到您的信箱。請開啟下方頁面，核對本週成效，視需要修改調整建議，再對您同意的項目按「採納」。\\n\\n開啟週報頁面\\nhttps://script.google.com/macros/s/AKfycbw6qL0Fsl-2xQnqWqxYgGEwut36M6ilquyisidjD7no5LEVSbxeSUHemaHVPbjYiCMI/exec\\n\\n審核完請在網頁按送出給主管\"}]}",
         "options": {}
       },
       "id": "a1f0c6b2-1111-4c1a-9a01-000000000006",
