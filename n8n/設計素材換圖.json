@@ -1,0 +1,86 @@
+{
+  "id": "lumiDesignImage01",
+  "name": "lumi 設計素材下載與換圖",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-design-image",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {},
+        "responseData": "firstEntryJson"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      },
+      "id": "1a72dce6-ed8a-4c5a-9d30-e97a852571c4",
+      "name": "接收設計素材",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "550fb6d6-7183-47fa-a875-5904bf288a09"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://127.0.0.1:8791/jobs/design-image?proposal=' + encodeURIComponent($json.body.proposal) + '&version=' + encodeURIComponent($json.body.version) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 55000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      },
+      "id": "c86ebb03-e42e-45e2-a829-57b154cc7a39",
+      "name": "設計素材處理",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "接收設計素材": {
+      "main": [
+        [
+          {
+            "node": "設計素材處理",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false
+  },
+  "active": false
+}

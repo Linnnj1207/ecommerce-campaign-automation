@@ -25,6 +25,7 @@ var REMOTE_JOBS = {
 
 /** 給網頁呼叫：回傳 { ok, message } */
 function webRunN8n(job) {
+  requireWebRole_(['主管', '行銷']);
   if (!REMOTE_JOBS[job]) return { ok: false, message: '沒有這個流程：' + job };
   var props = PropertiesService.getScriptProperties();
   var base = props.getProperty('N8N_BASE');

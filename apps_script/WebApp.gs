@@ -14,7 +14,32 @@ var WEB_BRANCH = 'main';
 var WEB_CACHE_SEC = 300; // GitHub 資料快取 5 分鐘；網頁上按「立即更新」會略過快取
 var WEB_DASH = '儀表板';
 
+function webRole_() {
+  var email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  if (!email) return '';
+  var props = PropertiesService.getScriptProperties();
+  // Set each role's Google account individually in Apps Script project settings.
+  var accounts = {
+    '主管': props.getProperty('LUMI_MANAGER_EMAIL'),
+    '行銷': props.getProperty('LUMI_MARKETING_EMAIL'),
+    '設計': props.getProperty('LUMI_DESIGN_EMAIL')
+  };
+  return Object.keys(accounts).find(function (role) {
+    return String(accounts[role] || '').trim().toLowerCase() === email;
+  }) || '';
+}
+
+function requireWebRole_(allowed) {
+  var role = webRole_();
+  if (!role) throw new Error('目前的 Google 帳號沒有使用此系統的權限。');
+  if (allowed && allowed.indexOf(role) === -1) throw new Error('此角色無法執行這項操作。');
+  return role;
+}
+
 function doGet() {
+  if (!webRole_()) {
+    return HtmlService.createHtmlOutput('<main lang="zh-Hant"><h1>此帳號沒有存取權限</h1><p>請使用已登記的 Google 帳號開啟系統。</p></main>').setTitle('lumi 活動系統');
+  }
   return HtmlService.createTemplateFromFile('Index').evaluate()
     .setTitle('電商活動提案與投放自動化｜lumi')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
@@ -68,9 +93,11 @@ function lumiReplayRevision_(ss) {
 }
 
 function webGetData(noCache, refresh) {
+  var role = requireWebRole_();
+  if (role === '設計') refresh = false;
   var ss = SpreadsheetApp.getActive();
   var revision = lumiReplayRevision_(ss);
-  if (revision) {
+  if (revision && role !== '設計') {
     var lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try {
@@ -174,7 +201,23 @@ square: files['方圖'] || '', story: files['直圖'] || '',
     };
   });
 
+  if (role === '設計') {
+    return {
+      role: role, month: month, ghError: gh.error || '',
+      campaigns: campaigns.filter(function (c) { return c.approved; }).map(function (c) {
+        return {
+          id: c.id, name: c.name, period: c.period, platforms: c.platforms,
+          approved: true, creative: c.creative, coupon: { code: c.coupon.code },
+          proposal: { title: c.proposal.title, subtitle: c.proposal.subtitle,
+            color: c.proposal.color, model: c.proposal.model },
+          review: { approvedVersion: c.review.approvedVersion }
+        };
+      })
+    };
+  }
+
   return {
+    role: role,
     updated: Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm'),
     today: Utilities.formatDate(today, 'Asia/Taipei', 'yyyy-MM-dd'),
     month: month, repo: 'https://github.com/' + WEB_REPO,
@@ -203,6 +246,7 @@ weekSend: webReadWeekSend_(ss),
  * n8n「lumi 06 LINE 主管審核」會讀「待審」與送審版本推卡片給主管。每次動作記在「送審紀錄」分頁。
  */
 function webSubmit(id, note) {
+  requireWebRole_(['主管', '行銷']);
   var lock = LockService.getDocumentLock();
   if (!lock.tryLock(10000)) throw new Error('有人正在更新活動主檔，請稍後再試');
   try {
@@ -314,6 +358,7 @@ function webReadScale_(ss) {
 }
 
 function webDecide(week, platform, ad, suggestion, decision, note, budgetFrom, budgetTo, text) {
+  requireWebRole_(['主管', '行銷']);
 // text：行銷改過的建議文字（R28：AI 先寫、行銷看過再改）；沒改就是空白。只改說明文字，加碼／暫停的判斷仍照規則
   if (['採納', '不採納'].indexOf(decision) < 0) throw new Error('決定只能是「採納」或「不採納」');
   var lock = LockService.getDocumentLock();
@@ -560,7 +605,77 @@ return { ok: false, message: '五樓電腦連不到（' + code + '）' };
 }
 
 /** 網頁按「審閱完成，送出給主管」 */
+function webDesignImage(action, proposal, version, kind, image) {
+  requireWebRole_(action === 'download' ? ['主管', '設計'] : ['設計']);
+  if (!/^(download|upload|restore)$/.test(action) || !/^D[0-9]{6}$/.test(proposal) ||
+      !/^v[0-9]+$/.test(version) || ['方圖', '直圖'].indexOf(kind) < 0) {
+    throw new Error('活動或素材版本無效。請重新整理後再試。');
+  }
+  if (action === 'upload' && (typeof image !== 'string' || image.length > 6990508)) {
+    throw new Error('圖片不得超過 5 MB。');
+  }
+  var props = PropertiesService.getScriptProperties();
+  var base = props.getProperty('N8N_BASE'), key = props.getProperty('N8N_KEY');
+  if (!base || !key) throw new Error('素材處理服務尚未設定。');
+  var response = UrlFetchApp.fetch(base.replace(/\/+$/, '') + '/webhook/lumi-design-image', {
+    method: 'post', contentType: 'application/json',
+    headers: { 'X-Lumi-Key': key, 'ngrok-skip-browser-warning': '1' },
+    payload: JSON.stringify({ action: action, proposal: proposal, version: version, kind: kind, image: image }),
+    muteHttpExceptions: true
+  });
+  if (response.getResponseCode() !== 200) throw new Error('素材服務暫時無法處理，請稍後再試。');
+  var result = JSON.parse(response.getContentText());
+  if (result.statusCode !== 200) {
+    var messages = {
+      original_missing: '目前找不到可下載的原圖。',
+      previous_image_missing: '這個尺寸沒有可還原的上一版。',
+      image_too_large: '檔案或轉檔後的原圖不得超過 5 MB。',
+      invalid_image: '請選擇可開啟的 PNG、JPEG 或 WebP 圖片。',
+      unsupported_image_dimensions: '圖片必須是靜態圖，且尺寸不得超過 2400 萬像素。',
+      approval_version_not_current: '活動的核准版本已變更，請重新整理再試。'
+    };
+    throw new Error(messages[(result.body || {}).error] || '素材未完成同步，請稍後再試。');
+  }
+  var body = result.body;
+  if (action !== 'download' && body && /^[a-f0-9]{40}$/.test(body.commit) &&
+      Number.isSafeInteger(body.revision) && body.revision > 0) {
+    props.setProperty(webDesignCommitKey_('2026-12', proposal, version, kind),
+      body.commit + ':V' + body.revision);
+  }
+  return body;
+}
+
+function webDesignCommitKey_(month, proposal, version, kind) {
+  return ['design_image_commit', month, proposal, version, kind].join(':');
+}
+
+function webApplyDesignCommits_(data, month, verMap) {
+  var props = PropertiesService.getScriptProperties();
+  Object.keys(verMap || {}).forEach(function (id) {
+    var version = verMap[id];
+    ['方圖', '直圖'].forEach(function (kind) {
+      var key = webDesignCommitKey_(month, id, version, kind);
+      var reference = (props.getProperty(key) || '').split(':');
+      var commit = reference[0], revision = /^V[1-9][0-9]*$/.test(reference[1] || '') ? reference[1] : '';
+      // First restore recorded before the web app retained commit references.
+      if (!commit && key === 'design_image_commit:2026-12:D261202:v1:方圖') {
+        commit = '94c1100ef23dfb8539c3cce8e94522ff1b26a709';
+      }
+      if (!/^[a-f0-9]{40}$/.test(commit || '')) return;
+      var files = data.files[id] || (data.files[id] = {});
+      var versions = data.vers[id] || (data.vers[id] = { cur: version, of: {} });
+      files[kind] = 'https://raw.githubusercontent.com/' + WEB_REPO + '/' + commit + '/' +
+        encodeURI('outputs/素材_' + month + '/成品/' + id + '_' + version + '_' + kind + (revision ? '_' + revision : '') + '.png');
+      versions.of[kind] = version;
+      if (!versions.image) versions.image = {};
+      versions.image[kind] = revision || 'V1';
+    });
+  });
+  return data;
+}
+
 function webSendToManager(week) {
+  requireWebRole_(['主管', '行銷']);
 var lock = LockService.getDocumentLock();
 if (!lock.tryLock(10000)) throw new Error('有人正在送出，請稍後再試');
 try {
@@ -666,6 +781,7 @@ function webSecs_(t) {
  * rows：[{sec, scene, voice, caption}]
  */
 function webSaveScript(id, rows, confirm, note) {
+  requireWebRole_(confirm ? ['主管', '行銷'] : null);
   var lock = LockService.getDocumentLock();
   if (!lock.tryLock(10000)) throw new Error('有人正在儲存，請稍後再試');
   try {
@@ -696,6 +812,7 @@ function webSaveScript(id, rows, confirm, note) {
 
 /** 網頁儲存一則文案。需要碼的活動，除了搜尋標題、橫幅標語之外都要寫出碼（R22）。 */
 function webSaveCopy(id, platform, item, text) {
+  requireWebRole_();
   text = String(text || '').trim();
   if (!text) throw new Error('文案是空的');
   var lock = LockService.getDocumentLock();
@@ -820,7 +937,7 @@ function webGithub_(month, noCache, verMap) {
   var key = 'web_gh_' + month + '_' + Object.keys(verMap || {}).sort().map(function (k) { return k + verMap[k]; }).join('');
   if (!noCache) {
     var hit = cache.get(key);
-    if (hit) return JSON.parse(hit);
+    if (hit) return webApplyDesignCommits_(JSON.parse(hit), month, verMap);
   }
   var res = { proposals: {}, files: {}, vers: {}, scripts: {}, copy: {}, error: '' };
   var raw = 'https://raw.githubusercontent.com/' + WEB_REPO + '/' + WEB_BRANCH + '/';
@@ -881,7 +998,7 @@ if (Object.keys(found).length) { res.files[id] = found; res.vers[id] = { cur: cu
     res.error = '讀取 GitHub 失敗：' + e.message;
   }
   try { cache.put(key, JSON.stringify(res), WEB_CACHE_SEC); } catch (e) { /* 超過快取大小就不快取 */ }
-  return res;
+  return webApplyDesignCommits_(res, month, verMap);
 }
 
 function webExists_(url) {

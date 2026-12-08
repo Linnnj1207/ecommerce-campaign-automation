@@ -74,9 +74,21 @@
   .ta{width:100%;min-height:54px;border:1px solid var(--line);border-radius:6px;padding:4px 6px;font:inherit;font-size:12.5px}
   #toc{position:sticky;top:0;z-index:20;background:rgba(246,244,241,.94);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border-bottom:1px solid var(--line);display:flex;gap:4px;padding:8px 20px;overflow-x:auto;justify-content:center;flex-wrap:wrap}
   #toc:empty{display:none}
-  #toc a{color:var(--mute);text-decoration:none;font-size:13.5px;padding:6px 12px;border-radius:99px;white-space:nowrap;transition:background .2s,color .2s}
-  #toc a:hover{background:#ece6e1;color:var(--ink)}
-  #toc a.on{background:var(--brand);color:#fff}
+  [data-page][hidden]{display:none}
+  .report-details{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:12px 16px}
+  .report-table{min-width:680px}
+  .report-table .report-platform{white-space:nowrap}
+  .report-table .report-material{min-width:115px}
+  .report-table .report-explanation{min-width:230px}
+  .report-lines{display:grid;gap:6px;line-height:1.55}
+  .report-line{display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:6px}
+  .report-line b{color:var(--mute);font-size:12px}
+  .report-edit{margin:6px 0}
+  .report-edit summary{font-size:12px}
+  .report-details summary{cursor:pointer;font-weight:600;color:var(--brand)}
+  #toc button{background:transparent;border:0;cursor:pointer;font:inherit;color:var(--mute);text-decoration:none;font-size:13.5px;padding:6px 12px;border-radius:99px;white-space:nowrap;transition:background .2s,color .2s}
+  #toc button:hover{background:#ece6e1;color:var(--ink)}
+  #toc button[aria-current="page"]{background:var(--brand);color:#fff}
   #app h2{scroll-margin-top:64px}
   #totop{position:fixed;right:22px;bottom:22px;z-index:30;background:var(--brand);color:#fff;border:0;border-radius:99px;padding:10px 16px;font-weight:600;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15);opacity:0;pointer-events:none;transition:opacity .25s}
   #totop.show{opacity:1;pointer-events:auto}
@@ -103,7 +115,16 @@
 .risk-indicator::before{content:'';width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:currentColor}
 .manager-risk-row,.manager-risk-group{border-top:1px solid var(--line);padding:8px 0}
 .manager-risk-row>div{margin-top:3px;overflow-wrap:anywhere}
+#marketing-risk{margin:12px 0;padding:12px 16px;border-radius:12px;background:var(--card)}
+#marketing-risk>summary{padding:0;font-weight:600;color:var(--brand)}
+#marketing-risk[open]>summary{margin-bottom:12px}
+#marketing-risk .manager-risk-group{padding:0}
+#marketing-risk .manager-risk-group>summary{padding:10px 0}
+#marketing-risk .manager-risk-row{padding:10px 0}
+#marketing-risk .manager-risk-row summary{padding:3px 0}
 .risk-proposal-link{padding:0;border:0;background:none;color:var(--brand);font:inherit;text-decoration:underline;cursor:pointer;text-align:left}
+
+.design button[onclick*='runN8n'], button#vbtn[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -114,11 +135,11 @@
       <button onclick="zoomBy(-0.1)" aria-label="縮小">A−</button><span id="zv">100%</span><button onclick="zoomBy(0.1)" aria-label="放大">A+</button>
     </div>
     <button onclick="runN8n('lumi-00', this)" title="請 5 樓電腦的 n8n 實際重跑五項驗收：提案毛利、優惠碼、碼成效、素材、週報">▶ 現場重跑驗收（lumi 00）</button>
-    <button id="vbtn" onclick="toggleView()" title="主管檢視只顯示重點、提案審核、風險、行銷已確認的調整建議與上月碼成效">👔 主管檢視</button>
+    <button hidden id="vbtn" onclick="toggleView()" title="主管檢視只顯示重點、提案審核、風險、行銷已確認的調整建議與上月碼成效">👔 主管檢視</button>
 <button id="btn" onclick="load(true,true)">🔄 立即更新</button>
   </div>
 </header>
-<nav id="toc"></nav>
+<nav id="toc" aria-label="行銷工作區"></nav>
 <button id="totop" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="回到頂端">↑ 回到頂端</button>
 <main>
   <div class="quote">「打開就看到每一檔活動現在走到哪：提案、主管審核、優惠碼、素材、上線後的成效都串在一起，不用我到處問、到處貼。」— 訪談 11:14</div>
@@ -138,12 +159,21 @@ function zoomBy(d){ ZOOM_ADJ=Math.round((ZOOM_ADJ+d)*10)/10; try{localStorage.se
 window.addEventListener('resize',applyZoom);
 var DATA = null;
 var DISPLAYED_CONTENT = null;
-/* 主管檢視（逐字稿 9:39：主管只看最前面的重點跟調整建議，後面的明細是給行銷看的）
-   網址帶 role=manager 預設主管檢視（LINE 給主管的連結用）；右上按鈕可切換。只是畫面簡化，不是權限控管。 */
+var MARKETING_PAGE='page-todo';
+var MARKETING_PAGES=[['page-todo','待辦'],['page-activities','活動'],['page-results','成效']];
 var MGR=false;
-try{ google.script.url.getLocation(function(l){ if(l.parameter&&l.parameter.role==='manager'){ MGR=true; if(DATA) render(DATA); else setViewBtn(); } }); }catch(e){}
-function setViewBtn(){ var b=document.getElementById('vbtn'); if(b) b.textContent=MGR?'📋 完整檢視':'👔 主管檢視'; document.body.classList.toggle('mgr',MGR); }
-function toggleView(){ MGR=!MGR; if(DATA){ render(DATA); window.scrollTo(0,0); } else setViewBtn(); }
+function setViewBtn(){
+  var manager=DATA&&DATA.role==='主管';
+  var b=document.getElementById('vbtn');
+  if(b){b.hidden=!manager; b.textContent=MGR?'📋 完整檢視':'👔 主管檢視';}
+  document.body.classList.toggle('mgr',MGR);
+}
+function toggleView(){
+  if(!DATA||DATA.role!=='主管') return;
+  MGR=!MGR;
+  render(DATA);
+  window.scrollTo(0,0);
+}
 /* 遠端觸發 5 樓電腦的 n8n（伺服器端 webRunN8n 在 Remote.gs；網址與金鑰在指令碼屬性，網頁看不到） */
 function runN8n(job, b){
   if(!confirm('要請 5 樓電腦的 n8n 現場重跑五項驗收嗎？')) return;
@@ -160,6 +190,7 @@ function load(noCache,refresh){
   google.script.run.withSuccessHandler(function(d){
     var previous=DISPLAYED_CONTENT;
     var canCompare=refresh&&DATA&&!DATA.ghError&&!d.ghError;
+    if(!DATA) MGR=d.role==='主管';
     render(d);
     var unchanged=canCompare&&previous===DISPLAYED_CONTENT;
     if(unchanged) document.getElementById('sub').textContent+='｜已檢查，沒有變更';
@@ -194,7 +225,7 @@ if(staleAny(c)){var ls=s[s.length-1]; ls.cls='bad'; ls.t='⚠ 舊版素材｜'+l
 
 /* 區塊標題用的月份：DATA.month 例如 2026-12 → 「12 月」 */
 function MONL(){ var m=(String((DATA||{}).month||'').match(/-(\d{1,2})/)||[])[1]; return m?parseInt(m,10)+' 月':'本月'; }
-function managerRisk(section,campaigns){
+function managerRisk(section,campaigns,id){
   var groups={red:[],yellow:[],green:[]};
   var colors={'🔴':'red','🟡':'yellow','🟢':'green'};
   function indicator(tone,label){
@@ -254,7 +285,7 @@ function managerRisk(section,campaigns){
         (next?'<div><b>下一步</b> '+esc(next)+'</div>':'')+'</article>';
     }).join('');
   }
-  var h='<details class="manager-entry manager-risk-entry"><summary>風險燈號</summary>';
+  var h='<details class="manager-entry manager-risk-entry"'+(id?' id="'+id+'" open':'')+'><summary>風險燈號</summary>';
   [['red','紅燈'],['yellow','黃燈'],['green','綠燈']].forEach(function(group){
     var rows=groups[group[0]];
     h+='<details class="manager-risk-group"'+(group[0]==='red'&&rows.length?' open':'')+'><summary>'+group[1]+' '+rows.length+' 筆</summary>'+
@@ -303,6 +334,9 @@ function managerDashboard(d,sections,summary){
 }
 function render(d){
   DATA=d; DK=[]; CP=[]; setViewBtn();
+  var design=d.role==='設計';
+  document.body.classList.toggle('design',design);
+  if(design){ renderDesign(d); return; }
   document.getElementById('sub').textContent='讀取時間 '+d.updated+'｜以「今天＝'+d.today+'」計算｜'+d.month+' 活動';
   var h='';
   if(d.ghError) h+='<div class="err">'+esc(d.ghError)+'（狀態仍以活動主檔為準）</div>';
@@ -320,17 +354,8 @@ secs.forEach(function(x){ x.title=String(x.title||'').replace(/^[\u2460-\u2473\u
     openFromUrl();
     return;
   }
-  h+='<div id="todo-wrap"></div>';
-if(s1&&s1.rows.length>=2){
-    h+='<h2>'+esc(s1.title)+' <small>'+esc(s1.note)+'</small></h2><div class="kpis">';
-    var lab=s1.rows[0], val=s1.rows[1];
-    lab.forEach(function(l,i){ if(!l&&!val[i]) return; h+=kpiTile(l||'草稿',val[i]||'',/變化/.test(l)?val[i]:''); });
-    h+='</div>';
-    s1.rows.slice(2).forEach(function(r){h+='<div class="note" style="margin:-12px 0 18px">'+esc(r.filter(String).join('　'))+'</div>'});
-  } else {
-    var cnt=function(st){return cs.filter(function(c){return c.review.status===st}).length};
-    h+='<div class="kpis">'+kpi('本月活動',cs.length+' 檔','')+kpi('審核通過',cnt('審核通過'),'')+kpi('退回',cnt('退回'),'')+'</div>';
-  }
+  h+='<section id="page-todo" data-page><div id="todo-wrap"></div></section>';
+  h+='<section id="page-activities" data-page hidden>';
   // ② 的「已登記規劃表」（R09）等欄位，對應到每張卡片
   var s2=secs.filter(function(x){return /每檔活動/.test(x.title)})[0], reg={};
   if(s2&&s2.rows.length){ var hd=s2.rows[0]; s2.rows.slice(1).forEach(function(r){var m=String(r[0]).match(/^(D\d+)/); if(m){var o={};hd.forEach(function(k,i){o[k||('欄'+i)]=r[i]||''});reg[m[1]]=o;}}); }
@@ -338,18 +363,28 @@ if(s1&&s1.rows.length>=2){
   h+='<h2>📋 '+MONL()+'活動提案 <small>每檔活動走到哪｜點一下看提案、文案、素材與短影音｜未核准的活動後面自動鎖住（R08）</small></h2>';
   cs.forEach(function(c,i){h+=card(c,i)});
 
-  if(!MGR) h+=couponBlock(d.coupons);
+  h+=couponBlock(d.coupons)+'</section><section id="page-results" data-page hidden>';
   // ③ 之後的段落：照組員儀表板內容，用同一套樣式顯示
 // 依驗收順序：優惠碼 → 碼成效 → 週報與建議 → 加碼追蹤 → 風險燈號 → 活動排行 → 素材排行 → 圖表
 var used={}, pick=function(re){ return secs.filter(function(x){ return re.test(x.title)&&!used[x.title]; })[0]; };
 var put=function(re){ var x=pick(re); if(!x) return null; used[x.title]=1; if(!(MGR&&/真的有賺|圖表/.test(x.title))) h+=section(x); return x; };
-put(/優惠碼成效/);
-if(put(/投廣週報/)&&!MGR) h+='<div id="send-wrap">'+sendBox()+'</div>'+detailBlock(d)+'<div id="scale-wrap">'+scaleBlock(d)+'</div>';
-put(/風險/);
+if(pick(/投廣週報/)){
+  h+='<details class="report-details"><summary>查看投廣週報與調整建議</summary>';
+  put(/投廣週報/);
+  h+='<div id="send-wrap">'+sendBox()+'</div>'+detailBlock(d)+'<div id="scale-wrap">'+scaleBlock(d)+'</div></details>';
+}
+if(pick(/優惠碼成效/)){
+  h+='<details class="report-details"><summary>查看優惠碼對帳</summary>';
+  put(/優惠碼成效/);
+  h+='</details>';
+}
+var risk=pick(/風險燈號/);
+if(risk){ used[risk.title]=1; h+=managerRisk(risk,cs,'marketing-risk'); }
 var earn=pick(/真的有賺/); if(earn){ used[earn.title]=1; if(!MGR) h+=rankBlock(d)+section(earn); }
 put(/圖表/);
 // 其他沒列到的段落照原樣放最後
 secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)||used[x.title]) return; if(MGR&&/真的有賺|圖表/.test(x.title)) return; h+=section(x); });
+  h+='</section>';
   // Compare the dashboard and activity details before adding the refresh timestamp.
   var copyEntries=CP.length;
   var details=cs.map(detail);
@@ -357,32 +392,28 @@ secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)||used[x.t
   DISPLAYED_CONTENT=JSON.stringify([d.today,d.month,h.replace(/data:image\/png;base64,[A-Za-z0-9+/=]+/g,'chart-image'),details]);
   h+='<p class="muted" style="margin-top:28px;font-size:12.5px">資料來源：活動主檔（LINE 審核由 n8n 回寫）、「儀表板」分頁（'+esc((d.dash&&d.dash.updated)||'')+'）；提案明細、文案、腳本與素材讀自 <a href="'+d.repo+'">GitHub 專案</a> 的系統產出。送審、投放決定、腳本與文案修改會寫進試算表對應的紀錄分頁，其餘只讀。</p>';
   document.getElementById('app').innerHTML=h;
-  refreshTodo(); buildToc();
+  refreshTodo(); buildNavigation(); openFromUrl();
 }
-/* 目錄：依頁面上的各區標題自動產生，點了平滑捲動；捲動時標亮目前所在區 */
-var TOC_NAMES=[[/今天要處理/,'今天要處理'],[/主管重點/,'重點'],[/活動提案/,function(){return MONL()+'活動提案'}],[/優惠碼（貼進/,function(){return MONL()+'優惠碼'}],[/風險/,'風險燈號'],[/投廣週報/,'週報與建議'],[/加碼追蹤/,'加碼追蹤'],
-  [/優惠碼成效/,'10 月碼成效'],[/什麼真的有賺/,'素材排行'],[/哪種活動/,'活動排行'],[/圖表/,'圖表']];
-function buildToc(){
-  var nav=document.getElementById('toc'), hs=[].slice.call(document.querySelectorAll('#app h2')), links=[];
-  hs.forEach(function(h,i){
-    var t=h.childNodes[0]?String(h.childNodes[0].textContent).trim():h.textContent, name=null;
-    TOC_NAMES.forEach(function(m){ if(!name&&m[0].test(t)) name=(typeof m[1]==='function')?m[1]():m[1]; });
-    if(!name) name=t.replace(/^[\u2460-\u2473]\s*/,'').replace(/^[^\u4e00-\u9fffA-Za-z0-9]+/,'').slice(0,6);
-    h.id='sec-'+i; links.push('<a href="#sec-'+i+'" data-i="'+i+'">'+esc(name)+'</a>');
+function showMarketingPage(id, resetScroll){
+  MARKETING_PAGE=id;
+  document.querySelectorAll('#app [data-page]').forEach(function(panel){ panel.hidden=panel.id!==id; });
+  document.querySelectorAll('#toc button').forEach(function(button){
+    if(button.getAttribute('aria-controls')===id) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
   });
-  nav.innerHTML=links.join('');
-  nav.querySelectorAll('a').forEach(function(a){ a.onclick=function(e){ e.preventDefault(); document.getElementById('sec-'+a.dataset.i).scrollIntoView({behavior:'smooth',block:'start'}); }; });
-  tocSpy();
+  if(resetScroll) window.scrollTo(0,0);
 }
-function tocSpy(){
-  var nav=document.getElementById('toc'); if(!nav) return;
-  var hs=[].slice.call(document.querySelectorAll('#app h2')); if(!hs.length) return;
-  var line=window.innerHeight*0.3, cur=hs[0];
-  hs.forEach(function(h){ if(h.getBoundingClientRect().top<=line) cur=h; });
-  if(window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-4) cur=hs[hs.length-1];
-  nav.querySelectorAll('a').forEach(function(a){ a.classList.toggle('on','sec-'+a.dataset.i===cur.id); });
+function buildNavigation(){
+  var nav=document.getElementById('toc');
+  nav.innerHTML=MARKETING_PAGES.map(function(page){
+    return '<button type="button" aria-controls="'+page[0]+'">'+page[1]+'</button>';
+  }).join('');
+  nav.querySelectorAll('button').forEach(function(button){
+    button.onclick=function(){ showMarketingPage(button.getAttribute('aria-controls'),true); };
+  });
+  showMarketingPage(MARKETING_PAGE,false);
 }
-window.addEventListener('scroll',function(){ var b=document.getElementById('totop'); if(b) b.classList.toggle('show',window.scrollY>600); tocSpy(); },{passive:true});
+window.addEventListener('scroll',function(){ var b=document.getElementById('totop'); if(b) b.classList.toggle('show',window.scrollY>600); },{passive:true});
 function kpi(l,v,diff,lowerBetter){
   var cls=''; if(diff&&lowerBetter!==null){var neg=String(diff).trim().charAt(0)==='-'; cls=(neg!==!!lowerBetter)?'down':'up';}
   return '<div class="kpi"><div class="l">'+esc(l)+'</div><div class="v">'+esc(v)+'</div>'+(diff?'<div class="d '+cls+'">vs 前一週 '+esc(diff)+'</div>':'')+'</div>';
@@ -422,14 +453,32 @@ k.orig=(function(){var i=-1; head.forEach(function(n,j){if(i<0&&/數據依據/.t
 }
 /* A-8（R28）：調整建議的說明文字，AI 先寫、行銷看過再改；改過的文字存在「投放決策紀錄」 */
 function curDec(x,head,r){var g=function(n){var i=head.indexOf(n);return i>=0?(r[i]||''):''};return (DATA&&DATA.decisions||{})[weekOf(x)+'|'+g('平台')+'|'+g('素材')]||null;}
-function sugHtml(orig,text){return text?esc(text)+'<div class="muted" style="font-size:11px;margin-top:2px">✏️ 行銷改過｜AI 原文：'+esc(orig)+'</div>':esc(orig);}
+function reportLines(value, firstLabel){
+  var text=String(value||'').trim();
+  if(!text) return '';
+  var parts=text.match(/[^。；]+[。；]?|[。；]/g)||[text];
+  var groups=[];
+  parts.forEach(function(part,i){
+    part=part.trim();
+    if(!part) return;
+    var label=i===0?firstLabel:/^(?:若|如果|下週若|達到|花費達|之後若|下一次|有購買|已有購買|回到|低於)/.test(part)?'判斷條件':'後續處理';
+    if(groups.length&&groups[groups.length-1].label===label) groups[groups.length-1].parts.push(part);
+    else groups.push({label:label,parts:[part]});
+  });
+  return '<div class="report-lines">'+groups.map(function(g){
+    return '<div class="report-line"><b>'+g.label+'</b><span>'+esc(g.parts.join(' '))+'</span></div>';
+  }).join('')+'</div>';
+}
+function sugHtml(orig,text){
+  return reportLines(text||orig,'數據依據')+(text?'<details class="report-edit"><summary>查看 AI 原文</summary>'+reportLines(orig,'數據依據')+'</details>':'');
+}
 function sugText(idx){var k=DK[idx], cur=(DATA.decisions||{})[k.week+'|'+k.platform+'|'+k.ad]; return sugHtml(k.orig,cur&&cur.text);}
 function sugEdited(idx){var k=DK[idx], el=document.getElementById('dx-'+idx); if(!el) return (k&&k.text)||''; var v=String(el.value||'').trim(); return v&&v!==String(k.orig||'').trim()?v:'';}
 function decideButtons(idx){
   var k=DK[idx];
   return (k&&k.boost?'<div style="display:flex;gap:4px;margin-bottom:4px"><input id="bf-'+idx+'" class="dn" style="margin:0" placeholder="原預算" oninput="suggestBudget('+idx+')">'+
      '<input id="bt-'+idx+'" class="dn" style="margin:0" placeholder="新預算"></div><div class="muted" style="font-size:11px;margin-bottom:4px" id="bs-'+idx+'">加碼 10–15%（R32）</div>':'')+
-    '<div class="muted" style="font-size:11px">建議文字（AI 初稿，可改，R28）</div><textarea id="dx-'+idx+'" class="ta" style="min-height:72px;margin-bottom:4px">'+esc(k?(k.text||k.orig):'')+'</textarea>'+
+    '<details class="report-edit"><summary>編輯建議文字</summary><textarea aria-label="建議文字" id="dx-'+idx+'" class="ta" style="min-height:72px;margin-bottom:4px">'+esc(k?(k.text||k.orig):'')+'</textarea></details>'+
 '<input id="dn-'+idx+'" class="dn" placeholder="說明（可不填）">'+
     '<button class="btn-s ok" onclick="decide('+idx+',\'採納\')">採納</button> '+
     '<button class="btn-s" onclick="decide('+idx+',\'不採納\')">不採納</button>'+
@@ -506,10 +555,24 @@ function copySend(){
 /* 行銷檢視：今天要處理的事。逐字稿 11:06「我只想做判斷：挑提案、改文案、決定廣告要不要加碼」——
    只列需要行銷判斷或動手的事，資料都從系統現有欄位算出，數量 0 的不顯示，做完自動消失。 */
 /* 跳到區塊：留出頂端固定目錄列的高度，標題才不會被擋住 */
-function goTo(el){ if(!el) return; var nav=document.getElementById('toc'), off=(nav?nav.offsetHeight:0)+16; window.scrollTo({top:el.getBoundingClientRect().top+window.pageYOffset-off,behavior:'smooth'}); }
+function goTo(el){ if(!el) return; var panel=el.closest('[data-page]'); if(panel&&panel.hidden) showMarketingPage(panel.id,false); var disclosure=el.closest('details.report-details'); if(disclosure) disclosure.open=true; var nav=document.getElementById('toc'), off=(nav?nav.offsetHeight:0)+16; window.scrollTo({top:el.getBoundingClientRect().top+window.pageYOffset-off,behavior:'smooth'}); }
 function goSec(re){ var hs=document.querySelectorAll('#app h2'); for(var i=0;i<hs.length;i++){ if(re.test(hs[i].textContent)){ goTo(hs[i]); return; } } }
-function goCard(id){ var i=-1; (DATA.campaigns||[]).forEach(function(c,k){ if(c.id===id) i=k; }); var el=document.getElementById('c'+i); if(!el) return; var dd=document.getElementById('d'+i); if(dd&&!dd.innerHTML) toggle(i); goTo(el); }
-function goSend(){ var w=document.getElementById('send-wrap'); if(w) w.scrollIntoView({behavior:'smooth',block:'center'}); }
+function goCard(id){ goCardAt(DATA.campaigns.findIndex(function(c){ return c.id===id; })); }
+function goCardAt(i){
+  var el=document.getElementById('c'+i);
+  if(!el) return;
+  if(!el.classList.contains('open')) toggle(i);
+  goTo(el);
+}
+function goRisk(){
+  var risk=document.getElementById('marketing-risk');
+  if(!risk) return;
+  risk.open=true;
+  var red=risk.querySelector('.manager-risk-group');
+  if(red) red.open=true;
+  goTo(risk);
+}
+function goSend(){ goTo(document.getElementById('send-wrap')); }
 function copyCodes(){ var t=(DATA.coupons||{}).paste||''; var ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} document.body.removeChild(ta); if(!ok&&navigator.clipboard) navigator.clipboard.writeText(t); var b=document.getElementById('copycodes'); if(b) b.textContent='已複製 ✓'; }
 function todoItems(d){
   var out=[], cs=d.campaigns||[];
@@ -527,7 +590,7 @@ function todoItems(d){
   if(toPaste.length) out.push({c:CHK,tag:'要貼上',title:'新優惠碼要貼進官網後台',n:toPaste.length,unit:'組',list:toPaste.map(function(r){ return r.code+'　（'+r.id+'，'+r.period+(r.perMember?'，每會員限用 '+r.perMember:'')+'）'; }),src:'逐字稿 4:01、10:50｜活動開始前貼好',copy:true});
   var risk=((d.dash&&d.dash.sections)||[]).filter(function(x){ return /風險/.test(x.title); })[0];
   var red=risk?risk.rows.slice(1).filter(function(r){ return String(r[0]).indexOf('🔴')>=0; }):[];
-  if(red.length) out.push({c:CHK,tag:'要確認',title:'紅燈',n:red.length,unit:'筆',list:red.map(function(r){ return r[1]+'：'+r[2]+'　'+(r[3]||''); }),src:'逐字稿 4:27｜R17、R18',btn:'前往燈號 →',go:'goSec(/風險/)'});
+  if(red.length) out.push({c:CHK,tag:'要確認',title:'紅燈',n:red.length,unit:'筆',list:red.map(function(r){ return r[1]+'：'+r[2]+'　'+(r[3]||''); }),src:'逐字稿 4:27｜R17、R18',btn:'前往燈號 →',go:'goRisk()'});
   if(d.scale&&d.scale.rows&&d.scale.rows.length){ var hd=d.scale.head, si=hd.indexOf('狀態'), pi=hd.indexOf('平台'), ai=hd.indexOf('素材');
     var back=si<0?[]:d.scale.rows.filter(function(r){ return /回原/.test(r[si]); });
     if(back.length) out.push({c:FIX,tag:'要調整',title:'加碼後要回原預算',n:back.length,unit:'支',list:back.map(function(r){ return (pi>=0?r[pi]:'')+'　'+(ai>=0?r[ai]:''); }),src:'逐字稿 8:45｜R33',btn:'前往加碼追蹤 →',go:'goSec(/加碼追蹤/)'}); }
@@ -665,7 +728,7 @@ function materialSuggestionCards(rows,week){
 }
 function section(x){
   var h='<h2>'+esc(x.title)+' <small>'+esc(x.note)+'</small></h2><div class="sec">';
-  var head=null, open=false, keep=[], decideTbl=false, skip=false;
+  var head=null, open=false, keep=[], decideTbl=false, reportTbl=false, skip=false;
   var close=function(){ if(open){h+='</table>';open=false;} };
   var materialEnd=-1;
   x.rows.forEach(function(r,index){
@@ -687,10 +750,24 @@ function section(x){
 if(!head&&MGR&&r[0]==='建議'){ var wk=weekOf(x), anyDec=Object.keys((DATA&&DATA.decisions)||{}).some(function(k){return k.indexOf(wk+'|')===0}); if(!anyDec){ h+='<div class="note">行銷尚未確認本週調整建議；確認後才會顯示在這裡（逐字稿 7:50：AI 先寫好，行銷看過再改）</div>'; skip=true; return; } }
 if(!head){ head=r; close(); keep=colsWithData(x.rows,x.rows.indexOf(r));
       decideTbl=(r[0]==='建議');
-      h+='<table><tr>'+keep.map(function(i){return '<th>'+esc(r[i]||'')+'</th>'}).join('')+(decideTbl?'<th>行銷決定（R28）</th>':'')+'</tr>'; open=true; return; }
+      reportTbl=decideTbl||(r.indexOf('素材')>=0&&r.indexOf('標籤')>=0&&r.indexOf('說明')>=0);
+      h+='<table'+(reportTbl?' class="report-table"':'')+'><tr>'+keep.map(function(i){
+        var label=r[i]||'';
+        if(reportTbl&&/數據依據/.test(label)) return '<th class="report-explanation">依據與執行條件</th>';
+        return '<th>'+esc(label)+'</th>';
+      }).join('')+(decideTbl?'<th>行銷決定（R28）</th>':'')+'</tr>'; open=true; return; }
     if(MGR&&decideTbl&&(/^👥/.test(r[0]||'')||!curDec(x,head,r))) return;
 var di=(decideTbl&&!/^👥/.test(r[0]||''))?DK.push({})-1:-1;
-h+='<tr>'+keep.map(function(i){var c=r[i]||''; if(di>=0&&/數據依據/.test(head[i]||'')){var cd=curDec(x,head,r); return '<td id="dt-'+di+'">'+sugHtml(c,cd&&cd.text)+'</td>';} return '<td>'+(i===0?badge(c):esc(c))+'</td>'}).join('')+(decideTbl?'<td style="min-width:200px">'+(di<0?'<span class="muted" style="font-size:12px">看好友加入數，不調整預算（R35）</span>':decideCell(x,head,r,di))+'</td>':'')+'</tr>';
+    h+='<tr>'+keep.map(function(i){
+      var c=r[i]||'', label=head[i]||'';
+      if(di>=0&&/數據依據/.test(label)){
+        var cd=curDec(x,head,r);
+        return '<td class="report-explanation" id="dt-'+di+'">'+sugHtml(c,cd&&cd.text)+'</td>';
+      }
+      if(reportTbl&&label==='說明') return '<td class="report-explanation">'+reportLines(c,'目前狀況')+'</td>';
+      var cls=reportTbl&&label==='平台'?' class="report-platform"':reportTbl&&label==='素材'?' class="report-material"':'';
+      return '<td'+cls+'>'+(i===0?badge(c):esc(c))+'</td>';
+    }).join('')+(decideTbl?'<td style="min-width:200px">'+(di<0?'<span class="muted" style="font-size:12px">看好友加入數，不調整預算（R35）</span>':decideCell(x,head,r,di))+'</td>':'')+'</tr>';
   });
   close();
   if(x.charts&&x.charts.length) h+='<div class="charts">'+x.charts.map(function(u){return '<img src="'+u+'">'}).join('')+'</div>';
@@ -711,9 +788,10 @@ function openFromUrl(){
   if(i<0) return;
   var el=document.getElementById('c'+i);
   if(!el) return;
-  if(MGR){ el.closest('.manager-entry').open=true; el.open=true; }
+  if(DATA.role==='設計'){ el.open=true; }
+  else if(MGR){ el.closest('.manager-entry').open=true; el.open=true; }
   else if(!el.classList.contains('open')) toggle(i);
-  el.scrollIntoView({behavior:'smooth',block:'start'});
+  goTo(el);
 }
 function toggle(i){
   var el=document.getElementById('c'+i), d=document.getElementById('d'+i);
@@ -746,6 +824,17 @@ function detail(c){
   else if(!c.coupon.need&&!c.coupon.code) h+='<div class="muted">此活動為自動折扣、組合價或贈品，不需優惠碼（R10）</div>';
   else h+='<div class="kv">'+row('優惠碼',c.coupon.code||'待產碼')+row('到期時間',c.coupon.expire)+row('每碼限用',c.coupon.perCode)+row('每會員限用',c.coupon.perMember)+row('可否併用',c.coupon.stack)+'</div>';
   h+='</div></div>';
+  h+=creativeBlock(c);
+  // 成效
+  h+='<div class="box" style="margin-top:18px"><h3>⑤ 上線與成效</h3>';
+  if(!c.approved) h+='<div class="locked">🔒 未核准，不會上線</div>';
+  else if(c.perf){var f=c.perf;h+='<div class="kv">'+row('期間',f.range)+row('花費','$'+num(f.spend))+row('購買數',f.purchases)+row('購買金額','$'+num(f.revenue))+row('CPA','$'+num(f.cpa))+row('ROAS',f.roas)+'</div>';}
+  else h+='<div class="muted">'+esc(c.period)+' 檔期，'+esc(c.liveText||'尚未上線')+'。上線後，活動主檔「投放成效」欄位有數字就會自動顯示在這裡。</div>';
+  h+='</div>';
+  return h;
+}
+function creativeBlock(c){
+  var h='';
   // 素材
   h+='<div class="box" style="margin-top:18px"><h3>④ 文案與素材</h3>';
   if(!c.approved){h+='<div class="locked">🔒 審核通過後才產文案與素材（R08）</div></div>';}
@@ -756,21 +845,163 @@ function detail(c){
        (cr.story?'<figure><a href="'+esc(cr.story)+'"><img src="'+esc(cr.story)+'" loading="lazy"></a>限動直圖 9:16'+verTag(c,'直圖')+'</figure>':'<figure class="muted">○ 直圖未產出</figure>')+
        (cr.needVideo?(cr.video?'<figure><video src="'+esc(cr.video)+'" controls preload="metadata" playsinline></video>短影音（9:16）'+verTag(c,videoKey(c))+'</figure>':'<figure class="muted">○ 短影音未產出</figure>'):'')+
        '</div>';
+    if(DATA.role==='設計') h+=designImageControls(c);
     if(cr.ver&&cr.ver.cur) h+='<div class="note">素材檔名帶著核准版本，網頁會比對活動主檔的「核准版本」，一致才顯示「✔ 最新版」（R05），避免設計拿到舊版。</div>';
 if(cr.needVideo&&cr.script) h+='<div id="scr-'+c.id+'">'+scriptView(c)+'</div>';
     if(cr.copy.length){
       h+='<h3 style="margin-top:16px">各平台文案 <small class="muted" style="font-weight:400;font-size:12px">'+(c.coupon.code?'需輸入碼的活動，除了搜尋標題、橫幅標語，都要寫出「'+esc(c.coupon.code)+'」（R22）':'')+'</small></h3>';
       cr.copy.forEach(function(x,j){h+=copyView(c,x,j)});
     } else h+='<div class="muted" style="margin-top:10px">○ 文案未產出</div>';
-    h+='</div>';
   }
-  // 成效
-  h+='<div class="box" style="margin-top:18px"><h3>⑤ 上線與成效</h3>';
-  if(!c.approved) h+='<div class="locked">🔒 未核准，不會上線</div>';
-  else if(c.perf){var f=c.perf;h+='<div class="kv">'+row('期間',f.range)+row('花費','$'+num(f.spend))+row('購買數',f.purchases)+row('購買金額','$'+num(f.revenue))+row('CPA','$'+num(f.cpa))+row('ROAS',f.roas)+'</div>';}
-  else h+='<div class="muted">'+esc(c.period)+' 檔期，'+esc(c.liveText||'尚未上線')+'。上線後，活動主檔「投放成效」欄位有數字就會自動顯示在這裡。</div>';
   h+='</div>';
   return h;
+}
+function designImageControls(c){
+  var hasVersion=/^v[0-9]+$/.test(c.review.approvedVersion);
+  var options=hasVersion?'<option value="original-square">方圖原圖</option><option value="original-story">直圖原圖</option>':'';
+  if(c.creative.square) options+='<option value="square">方圖成品（含字）</option>';
+  if(c.creative.story) options+='<option value="story">直圖成品（含字）</option>';
+  if(c.creative.video) options+='<option value="video">短影音</option>';
+  var downloads=options?'<div class="box" data-campaign="'+esc(c.id)+'" data-kind="">'+
+    '<label>下載素材 <select onchange="this.parentElement.nextElementSibling.disabled=!this.value">'+
+    '<option value="">請選擇素材</option>'+options+'</select></label> '+
+    '<button type="button" class="btn-s" onclick="downloadDesignSelection(this)" disabled>下載</button>'+
+    '<p class="muted" role="status"></p></div>':'';
+  if(!hasVersion) return downloads;
+  return downloads+['方圖','直圖'].map(function(kind){
+    var revisions=(c.creative.ver&&c.creative.ver.image)||{};
+    return '<div class="box" data-campaign="'+esc(c.id)+'" data-kind="'+kind+'">'+
+      '<span class="badge">目前素材 '+esc(revisions[kind]||'V1')+'</span> '+
+      '<label>上傳'+kind+'修改版 <input type="file" accept="image/png,image/jpeg,image/webp" onchange="previewDesignImage(this)"></label>'+
+      '<img alt="修改版預覽" hidden style="max-width:220px;display:none;margin-top:8px">'+
+      '<button type="button" class="btn-s ok" hidden onclick="uploadDesignImage(this)">確認上傳</button>'+
+      ' <button type="button" class="btn-s" onclick="restoreDesignImage(this)">還原上一版</button>'+
+      '<p class="muted" role="status"></p></div>';
+  }).join('');
+}
+function downloadDesignSelection(button){
+  var panel=button.closest('[data-campaign]'), choice=panel.querySelector('select').value;
+  if(!choice) return;
+  if(choice==='original-square'||choice==='original-story'){
+    panel.dataset.kind=choice==='original-square'?'方圖':'直圖';
+    downloadDesignImage(button);
+  } else {
+    downloadDesignFinal(button,choice);
+  }
+}
+function designImageRequest(panel, action, payload, done){
+  var campaign=findC(panel.dataset.campaign), status=panel.querySelector('[role=status]');
+  var controls=panel.querySelectorAll('button,input,select');
+  function pending(value){ controls.forEach(function(el){el.disabled=value;}); }
+  pending(true);
+  status.textContent=action==='upload'?'正在重做成品並同步…':action==='restore'?'正在還原並同步…':'準備原圖中…';
+  google.script.run.withSuccessHandler(function(result){pending(false);done(result,status,campaign);})
+    .withFailureHandler(function(error){pending(false);status.textContent=error.message;})
+    .webDesignImage(action,campaign.id,campaign.review.approvedVersion,panel.dataset.kind,payload);
+}
+async function downloadDesignFinal(button,field){
+  var panel=button.closest('[data-kind]'), campaign=findC(panel.dataset.campaign);
+  var status=panel.querySelector('[role=status]');
+  var select=panel.querySelector('select'), source=campaign.creative[field];
+  select.disabled=true;
+  button.disabled=true;
+  status.textContent='準備下載中…';
+  try {
+    var response=await fetch(source);
+    if(!response.ok) throw new Error('成品下載失敗。');
+    var blob=await response.blob(), url=URL.createObjectURL(blob), link=document.createElement('a');
+    link.href=url;
+    link.download=decodeURIComponent(new URL(source).pathname.split('/').pop());
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(function(){URL.revokeObjectURL(url);},1000);
+    status.textContent='檔案已交給瀏覽器下載。';
+  } catch(error) {
+    status.textContent='下載失敗，可從上方的圖片或影片開啟後另存。';
+  } finally {
+    select.disabled=false;
+    button.disabled=false;
+  }
+}
+function downloadDesignImage(button){
+  designImageRequest(button.closest('[data-kind]'),'download',null,function(result,status){
+    var bytes=Uint8Array.from(atob(result.image),function(c){return c.charCodeAt(0);});
+    var url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+    var link=document.createElement('a'); link.href=url; link.download=result.filename;
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(function(){URL.revokeObjectURL(url);},1000);
+    status.textContent='原圖已交給瀏覽器下載。';
+  });
+}
+function previewDesignImage(input){
+  var panel=input.closest('[data-kind]'), image=panel.querySelector('img'), button=panel.querySelector('button.ok');
+  var file=input.files[0], status=panel.querySelector('[role=status]');
+  if(image.src.indexOf('blob:')===0) URL.revokeObjectURL(image.src);
+  image.removeAttribute('src'); image.style.display='none'; button.hidden=true;
+  status.textContent='';
+  if(!file) return;
+  if(file.size>5*1024*1024 || !/^image\/(png|jpeg|webp)$/.test(file.type)){
+    input.value=''; status.textContent='請選擇 5 MB 以下的 PNG、JPEG 或 WebP 靜態圖。'; return;
+  }
+  image.src=URL.createObjectURL(file); image.hidden=false; image.style.display='block'; button.hidden=false;
+}
+function uploadDesignImage(button){
+  var panel=button.closest('[data-kind]'), input=panel.querySelector('input'), file=input.files[0];
+  if(!file) return;
+  var reader=new FileReader();
+  button.disabled=true; input.disabled=true;
+  reader.onerror=function(){button.disabled=false;input.disabled=false;panel.querySelector('[role=status]').textContent='無法讀取圖片。';};
+  reader.onload=function(){
+    designImageRequest(panel,'upload',String(reader.result).split(',')[1],function(result,status,campaign){
+      input.value=''; previewDesignImage(input);
+      if(!result.commit){status.textContent='同步完成，圖片內容與現有版本相同。';return;}
+      var kind=panel.dataset.kind, field=kind==='方圖'?'square':'story';
+      campaign.creative[field]='https://raw.githubusercontent.com/Linnnj1207/ecommerce-campaign-automation/'+
+        result.commit+'/'+encodeURI('outputs/素材_'+DATA.month+'/成品/'+result.filename);
+      var version=campaign.review.approvedVersion;
+      if(!campaign.creative.ver) campaign.creative.ver={cur:version,of:{}};
+      campaign.creative.ver.of[kind]=version;
+      if(!campaign.creative.ver.image) campaign.creative.ver.image={};
+      campaign.creative.ver.image[kind]='V'+result.revision;
+      reopen(DATA,campaign.id);
+      var detail=document.getElementById('c'+DATA.campaigns.indexOf(campaign));
+      detail.querySelector('[data-kind="'+kind+'"] [role=status]').textContent='新版成品已同步。';
+    });
+  };
+  reader.readAsDataURL(file);
+}
+function restoreDesignImage(button){
+  var panel=button.closest('[data-kind]'), kind=panel.dataset.kind;
+  if(!confirm('要還原'+kind+'的上一版嗎？目前版本會保留在歷史紀錄。')) return;
+  designImageRequest(panel,'restore',null,function(result,status,campaign){
+    if(!result.commit){status.textContent='上一版已同步。';return;}
+    var field=kind==='方圖'?'square':'story';
+    campaign.creative[field]='https://raw.githubusercontent.com/Linnnj1207/ecommerce-campaign-automation/'+
+      result.commit+'/'+encodeURI('outputs/素材_'+DATA.month+'/成品/'+result.filename);
+    var version=campaign.review.approvedVersion;
+    if(!campaign.creative.ver) campaign.creative.ver={cur:version,of:{}};
+    campaign.creative.ver.of[kind]=version;
+      if(!campaign.creative.ver.image) campaign.creative.ver.image={};
+      campaign.creative.ver.image[kind]='V'+result.revision;
+    reopen(DATA,campaign.id);
+    var detail=document.getElementById('c'+DATA.campaigns.indexOf(campaign));
+    detail.querySelector('[data-kind="'+kind+'"] [role=status]').textContent='已還原並同步上一版。';
+  });
+}
+function renderDesign(d){
+  var h='<h2>設計素材</h2>';
+  if(d.ghError) h+='<p class="err">'+esc(d.ghError)+'</p>';
+  if(!d.campaigns.length) h+='<p>目前沒有已核准的活動。</p>';
+  d.campaigns.forEach(function(c,i){
+    var p=c.proposal;
+    h+='<details class="camp" id="c'+i+'"><summary>'+esc(c.name)+'｜'+esc(c.id)+'｜'+esc(c.period)+'</summary>'+
+       '<div class="kv">'+row('核准版本',c.review.approvedVersion)+row('投放平台',c.platforms)+
+       row('主標',p.title)+row('副標',p.subtitle)+row('色系排版',p.color)+row('模特參考',p.model)+
+       '</div>'+creativeBlock(c)+'</details>';
+  });
+  DISPLAYED_CONTENT=h;
+  document.getElementById('sub').textContent='設計｜'+d.month+' 活動';
+  document.getElementById('toc').innerHTML='';
+  document.getElementById('app').innerHTML=h;
 }
 function submitBox(c){
 if(MGR) return '';
@@ -812,7 +1043,7 @@ function scriptView(c){
   h+='<table><tr><th style="width:70px">秒數</th><th>畫面</th><th>旁白</th><th>字幕</th></tr>';
   sc.rows.forEach(function(x){h+='<tr><td>'+esc(x.sec)+'</td><td>'+esc(x.scene)+'</td><td>'+esc(x.voice)+'</td><td>'+esc(x.caption)+'</td></tr>'});
   h+='</table><div class="mk-only" style="margin-top:8px"><button class="btn-s" onclick="scriptEdit(\''+c.id+'\')">✏️ 編輯腳本</button> '+
-    (ok?'':'<button class="btn-s ok" onclick="scriptSave(\''+c.id+'\',true,true)">✔ 確認腳本（可以做影片）</button>')+
+    (ok||DATA.role==='設計'?'':'<button class="btn-s ok" onclick="scriptSave(\''+c.id+'\',true,true)">✔ 確認腳本（可以做影片）</button>')+
     ' <span class="muted dm" id="scm-'+c.id+'"></span></div>'+
     '<div class="note">R24：先出腳本給行銷改，確認後才做影片；確認時會檢查 15–30 秒'+(c.coupon.code?'、字幕要出現「'+esc(c.coupon.code)+'」（R22）':'')+'</div>';
   return h;
@@ -825,7 +1056,7 @@ function scriptEdit(id){
   h+='</table><div style="margin-top:8px"><button class="btn-s" onclick="scriptAdd(\''+id+'\')">＋ 加一幕</button> '+
      '<input id="scn-'+id+'" class="dn" style="width:260px;display:inline-block" placeholder="這次改了什麼（可不填）"> '+
      '<button class="btn-s" onclick="scriptSave(\''+id+'\',false)">儲存（待確認）</button> '+
-     '<button class="btn-s ok" onclick="scriptSave(\''+id+'\',true)">儲存並確認</button> '+
+     (DATA.role==='設計'?'':'<button class="btn-s ok" onclick="scriptSave(\''+id+'\',true)">儲存並確認</button> ')+
      '<button class="btn-s" onclick="scriptCancel(\''+id+'\')">取消</button> <span class="muted dm" id="scm-'+id+'"></span></div>';
   document.getElementById('scr-'+id).innerHTML=h;
 }
@@ -872,7 +1103,7 @@ function copySave(idx){
     .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; })
     .webSaveCopy(k.id,k.platform,k.item,t);
 }
-function reopen(d,id){ var y=window.scrollY; render(d); var i=d.campaigns.map(function(x){return x.id}).indexOf(id); if(i>=0) toggle(i); window.scrollTo(0,y); }
+function reopen(d,id){ var y=window.scrollY; render(d); var i=d.campaigns.map(function(x){return x.id}).indexOf(id); if(i>=0){ if(d.role==='設計') document.getElementById('c'+i).open=true; else toggle(i); } window.scrollTo(0,y); }
 function row(k,v,raw){return '<div>'+esc(k)+'</div><div>'+(raw?v:esc(v||'—'))+'</div>'}
 applyZoom();
 load(false,false);

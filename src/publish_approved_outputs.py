@@ -68,6 +68,7 @@ def same_workbook_content(old: bytes, new: bytes) -> bool:
 
 def publish_approved_outputs(
     root: Path, checkout: Path, proposal: str, version: str, *, dry_run: bool = False,
+    image_kind: str | None = None, image_revision: int | None = None,
 ) -> dict:
     def git(*args: str, check: bool = True, binary: bool = False) -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -80,7 +81,19 @@ def publish_approved_outputs(
 
     if git("remote", "get-url", "origin").stdout.strip() != REMOTE:
         raise RuntimeError("GitHub 發布目錄的 origin 與展示頁儲存庫不符")
-    paths = approved_output_paths(root, proposal, version)
+    if image_kind is None:
+        paths = approved_output_paths(root, proposal, version)
+    else:
+        if not is_approval_reference(proposal, version) or image_kind not in {"方圖", "直圖"}:
+            raise ValueError("素材識別資料無效")
+        media = Path("outputs/素材_2026-12")
+        filename = f"{proposal}_{version}_{image_kind}.png"
+        paths = [media / "原圖" / filename, media / "成品" / filename]
+        if image_revision is not None:
+            if type(image_revision) is not int or image_revision < 1:
+                raise ValueError("素材版號無效")
+            alias = f"{Path(filename).stem}_V{image_revision}.png"
+            paths += [path.with_name(alias) for path in paths]
     outputs = (root / "outputs").resolve()
     worktree = checkout.resolve()
     for path in paths:
