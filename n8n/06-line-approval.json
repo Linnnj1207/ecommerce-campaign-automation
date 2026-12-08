@@ -30,7 +30,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ===== 設定：只要改這裡 =====\nconst cfg = {\n  sheetId: '1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc',            // 活動主檔試算表 ID（網址 /d/ 和 /edit 中間那串）\n  tab: '活動主檔',\n  gid: '408783708',\n  approvers: ['REPLACE_WITH_LINE_USER_ID_1'],          // 可以按核准/退回的人（Allen 的 userId），空的時候任何人都能按（只限測試）\n  allen: 'REPLACE_WITH_LINE_USER_ID_1',              // 送審卡片要推給誰（Allen 的 userId）\n  marketing: 'REPLACE_WITH_LINE_USER_ID_2',          // 行銷的 userId\n  designer: 'REPLACE_WITH_LINE_USER_ID_3',           // 設計師的 userId\n  approverName: 'Allen',\n  webUrl: 'https://script.google.com/macros/s/REPLACE_WITH_WEB_APP_DEPLOYMENT_ID/exec',  // 活動網頁（通知裡的連結點開是網頁，?id= 自動展開該檔）\n};\nreturn $input.all().map(i => ({ json: { ...i.json, cfg } }));\n"
+        "jsCode": "// ===== 設定：只要改這裡 =====\nconst cfg = {\n  sheetId: '1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc',            // 活動主檔試算表 ID（網址 /d/ 和 /edit 中間那串）\n  tab: '活動主檔',\n  gid: '408783708',\n  approvers: ['REPLACE_WITH_LINE_USER_ID_1'],          // 可以按核准/退回的人（Allen 的 userId），空的時候任何人都能按（只限測試）\n  allen: 'REPLACE_WITH_LINE_USER_ID_1',              // 送審卡片要推給誰（Allen 的 userId）\n  marketing: 'REPLACE_WITH_LINE_USER_ID_2',          // 行銷的 userId\n  designer: 'REPLACE_WITH_LINE_USER_ID_3',           // 設計師的 userId\n  approverName: 'Allen',\n  webUrl: 'https://script.google.com/macros/s/AKfycbw6qL0Fsl-2xQnqWqxYgGEwut36M6ilquyisidjD7no5LEVSbxeSUHemaHVPbjYiCMI/exec',  // 活動網頁（通知裡的連結點開是網頁，?id= 自動展開該檔）\n};\nreturn $input.all().map(i => ({ json: { ...i.json, cfg } }));\n"
       },
       "id": "e56ead08-730f-40b7-bde7-702202e93ae9",
       "name": "設定",
