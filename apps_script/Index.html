@@ -128,6 +128,7 @@
 </style>
 </head>
 <body>
+<div id="preview-bar" hidden style="background:#ffe600;color:#1a1817;font-weight:700;text-align:center;padding:6px 12px">預覽模式：不需登入、所有功能開放，僅供組員製作期間使用，正式上線前請關閉</div>
 <header>
   <div><h1>電商活動提案與投放自動化</h1><div class="sub" id="sub">讀取中…</div></div>
   <div class="hdr-r">
@@ -160,7 +161,7 @@ window.addEventListener('resize',applyZoom);
 var DATA = null;
 var DISPLAYED_CONTENT = null;
 var MARKETING_PAGE='page-todo';
-var MARKETING_PAGES=[['page-todo','待辦'],['page-activities','活動'],['page-results','成效']];
+var MARKETING_PAGES=[['page-todo','待辦'],['page-activities','活動'],['page-results','成效'],['page-coupon-lookup','優惠查詢']];
 var MGR=false;
 function setViewBtn(){
   var manager=DATA&&DATA.role==='主管';
@@ -334,6 +335,7 @@ function managerDashboard(d,sections,summary){
 }
 function render(d){
   DATA=d; DK=[]; CP=[]; setViewBtn();
+  var pb=document.getElementById('preview-bar'); if(pb) pb.hidden=!d.preview;
   var design=d.role==='設計';
   document.body.classList.toggle('design',design);
   if(design){ renderDesign(d); return; }
@@ -363,7 +365,7 @@ secs.forEach(function(x){ x.title=String(x.title||'').replace(/^[\u2460-\u2473\u
   h+='<h2>📋 '+MONL()+'活動提案 <small>每檔活動走到哪｜點一下看提案、文案、素材與短影音｜未核准的活動後面自動鎖住（R08）</small></h2>';
   cs.forEach(function(c,i){h+=card(c,i)});
 
-  h+=couponBlock(d.coupons)+'</section><section id="page-results" data-page hidden>';
+  h+=couponBlock(d.coupons)+'</section><section id="page-coupon-lookup" data-page hidden>'+couponLookup(d.couponPlan)+'</section><section id="page-results" data-page hidden>';
   // ③ 之後的段落：照組員儀表板內容，用同一套樣式顯示
 // 依驗收順序：優惠碼 → 碼成效 → 週報與建議 → 加碼追蹤 → 風險燈號 → 活動排行 → 素材排行 → 圖表
 var used={}, pick=function(re){ return secs.filter(function(x){ return re.test(x.title)&&!used[x.title]; })[0]; };
@@ -587,7 +589,7 @@ function todoItems(d){
   var scr=cs.filter(function(c){ var s=c.approved&&c.creative&&c.creative.script; return s&&(!s.time||s.stale); });
   if(scr.length) out.push({c:FIX,tag:'要修改',title:'短影音腳本待確認',n:scr.length,unit:'檔',list:scr.map(function(c){ return c.id+'　'+c.name+(c.creative.script.stale?'（核准版本已更新，要重看）':'（AI 初稿，還沒看過）'); }),src:'逐字稿 6:18｜先出腳本給我改',btn:'前往腳本 →',go:"goCard('"+scr[0].id+"')"});
   var cp=d.coupons||{}, yr=String(d.month||'').slice(0,4), today=String(d.today||'');
-  var toPaste=(cp.rows||[]).filter(function(r){ var m=String(r.period||'').match(/^(\d{1,2})\/(\d{1,2})/); if(!m) return true; return (yr+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2))>today; });
+  var toPaste=(cp.rows||[]).filter(function(r){ if(!r.code||!r.checks.every(function(c){return c.ok;})) return false; var m=String(r.period||'').match(/^(\d{1,2})\/(\d{1,2})/); if(!m) return true; return (yr+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2))>today; });
   if(toPaste.length) out.push({c:CHK,tag:'要貼上',title:'新優惠碼要貼進官網後台',n:toPaste.length,unit:'組',list:toPaste.map(function(r){ return r.code+'　（'+r.id+'，'+r.period+(r.perMember?'，每會員限用 '+r.perMember:'')+'）'; }),src:'逐字稿 4:01、10:50｜活動開始前貼好',copy:true});
   var risk=((d.dash&&d.dash.sections)||[]).filter(function(x){ return /風險/.test(x.title); })[0];
   var red=risk?risk.rows.slice(1).filter(function(r){ return String(r[0]).indexOf('🔴')>=0; }):[];
@@ -725,10 +727,10 @@ function scaleBlock(d){
   return h+'</div>';
 }
 function couponBlock(cp){
-  if(!cp||!cp.rows.length) return '';
+  cp=cp||{rows:[]};
   var bad=cp.rows.filter(function(r){return r.checks.some(function(c){return !c.ok})}).length;
-  var h='<h2>🎟 '+MONL()+'優惠碼（貼進官網後台用） <small>只列審核通過且需要碼的活動（R08、R10）｜官網後台沒有 API，碼由人貼入（R17）</small></h2><div class="sec">';
-  h+='<div class="sub-h" style="margin-top:0">① 整串貼進後台（半形逗號、無空格，R12）</div>'+
+  var h='<h2>🎟 本月新產優惠碼'+(DATA.month?'（'+esc(DATA.month)+'）':'')+' <small>只列審核通過且需要碼的活動（R08、R10）｜官網後台沒有 API，碼由人貼入（R17）</small></h2><div class="sec">';
+  h+='<div class="sub-h" style="margin-top:0">① 複製已通過檢核的優惠碼（半形逗號、無空格，R12）</div>'+
      '<div class="paste"><code id="paste">'+esc(cp.paste||'（尚無可用的碼）')+'</code>'+
      (cp.paste?'<button class="btn-main" onclick="copyText(\'paste\',this)">複製整串</button>':'')+'</div>';
   if(bad) h+='<div class="note" style="color:var(--bad)">⚠ 有 '+bad+' 個碼檢核沒通過，先修正再貼進後台</div>';
@@ -738,6 +740,26 @@ function couponBlock(cp){
        r.checks.map(function(c){return '<div style="font-size:12px;color:'+(c.ok?'var(--ok)':'var(--bad)')+'">'+(c.ok?'✔ ':'⚠ ')+esc(c.t)+'</div>'}).join('')+'</td></tr>';
   });
   return h+'</table></div>';
+}
+function couponLookup(plan){
+  var heading='<h2>優惠查詢</h2>';
+  if(!plan||!plan.rows.length) return heading+'<p class="muted">優惠規劃（參考）目前沒有可查詢的資料。</p>';
+  return heading+'<div class="sec"><label for="coupon-query">搜尋優惠名稱、編號或代碼</label> '+
+    '<input id="coupon-query" type="search" oninput="filterCouponLookup(this.value)">'+
+    '<p id="coupon-empty" class="muted" hidden>找不到符合的優惠。</p>'+
+    '<div style="overflow-x:auto"><table id="coupon-plan"><thead><tr>'+
+    plan.head.map(function(h){return '<th>'+esc(h)+'</th>';}).join('')+
+    '</tr></thead><tbody>'+plan.rows.map(function(row){
+      return '<tr>'+row.map(function(v){return '<td>'+esc(v)+'</td>';}).join('')+'</tr>';
+    }).join('')+'</tbody></table></div></div>';
+}
+function filterCouponLookup(value){
+  var query=value.trim().toLowerCase(), count=0;
+  document.querySelectorAll('#coupon-plan tbody tr').forEach(function(row){
+    row.hidden=!Array.from(row.cells).some(function(cell){return cell.textContent.toLowerCase().includes(query);});
+    if(!row.hidden) count++;
+  });
+  document.getElementById('coupon-empty').hidden=count!==0;
 }
 function copyText(id,btn){
   var t=document.getElementById(id).textContent, done=function(){var o=btn.textContent;btn.textContent='✔ 已複製';setTimeout(function(){btn.textContent=o},1500)};

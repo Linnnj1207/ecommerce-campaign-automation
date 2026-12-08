@@ -14,24 +14,36 @@ var WEB_BRANCH = 'main';
 var WEB_CACHE_SEC = 300; // GitHub 資料快取 5 分鐘；網頁上按「立即更新」會略過快取
 var WEB_DASH = '儀表板';
 
-function webRole_() {
-  var email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
-  if (!email) return '';
+/**
+ * 開發預覽模式：網頁還在製作中，讓組員不用登記帳號也能看到完整頁面。
+ * 開啟：Apps Script「專案設定 → 指令碼屬性」新增 LUMI_PREVIEW_MODE = on
+ *   可選 LUMI_PREVIEW_ROLE = 主管／行銷／設計（預設 主管，看到最完整的畫面）
+ * 關閉：刪掉 LUMI_PREVIEW_MODE 或改成 off，就回到依帳號登入的權限控管。
+ * 預覽模式下不檢查角色，任何拿到網址的人都能操作，正式上線前務必關閉。
+ */
+function webPreview_() {
   var props = PropertiesService.getScriptProperties();
-  // Set each role's Google account individually in Apps Script project settings.
-  var accounts = {
-    '主管': props.getProperty('LUMI_MANAGER_EMAIL'),
-    '行銷': props.getProperty('LUMI_MARKETING_EMAIL'),
-    '設計': props.getProperty('LUMI_DESIGN_EMAIL')
-  };
-  return Object.keys(accounts).find(function (role) {
-    return String(accounts[role] || '').trim().toLowerCase() === email;
-  }) || '';
+  if (String(props.getProperty('LUMI_PREVIEW_MODE') || '').trim().toLowerCase() !== 'on') return '';
+  var role = String(props.getProperty('LUMI_PREVIEW_ROLE') || '').trim();
+  return ['主管', '行銷', '設計'].indexOf(role) >= 0 ? role : '主管';
+}
+
+function webRole_() {
+  var preview = webPreview_();
+  if (preview) return preview;
+  var email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
+  switch (email) {
+    case 'linnnj.pan@gmail.com': return '主管';
+    case 'billychan2646@gmail.com': return '行銷';
+    case 'smile90621@gmail.com': return '設計';
+    default: return '';
+  }
 }
 
 function requireWebRole_(allowed) {
   var role = webRole_();
   if (!role) throw new Error('目前的 Google 帳號沒有使用此系統的權限。');
+  if (webPreview_()) return role; // 預覽模式：所有操作都開放
   if (allowed && allowed.indexOf(role) === -1) throw new Error('此角色無法執行這項操作。');
   return role;
 }
@@ -203,7 +215,7 @@ square: files['方圖'] || '', story: files['直圖'] || '',
 
   if (role === '設計') {
     return {
-      role: role, month: month, ghError: gh.error || '',
+      role: role, preview: !!webPreview_(), month: month, ghError: gh.error || '',
       campaigns: campaigns.filter(function (c) { return c.approved; }).map(function (c) {
         return {
           id: c.id, name: c.name, period: c.period, platforms: c.platforms,
@@ -217,7 +229,7 @@ square: files['方圖'] || '', story: files['直圖'] || '',
   }
 
   return {
-    role: role,
+    role: role, preview: !!webPreview_(),
     updated: Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm'),
     today: Utilities.formatDate(today, 'Asia/Taipei', 'yyyy-MM-dd'),
     month: month, repo: 'https://github.com/' + WEB_REPO,
@@ -229,6 +241,7 @@ square: files['方圖'] || '', story: files['直圖'] || '',
 weekSend: webReadWeekSend_(ss),
     greenMargin: webGreenMargin_(ss),
     coupons: webCoupons_(ss, campaigns, month, noCache),
+    couponPlan: role === '行銷' ? webReadTable_(ss, '優惠規劃（參考）') : null,
     scale: webReadScale_(ss),
     rankType: webReadTable_(ss, '活動類型排行'),
     rankAct: webReadTable_(ss, '活動排行'),
@@ -465,24 +478,32 @@ var green = webGreenMargin_(ss);
     }
   }
   var rows = [], codes = [];
-  campaigns.forEach(function (c) {
-    if (!c.approved) return; // R08
-    if (!c.coupon.need && !c.coupon.code) return; // R10 不需碼
-    var code = c.coupon.code, checks = [];
+  var eligible = campaigns.filter(function (c) {
+    return c.approved && (c.coupon.need || c.coupon.code);
+  });
+  var ownersByCode = Object.create(null);
+  eligible.forEach(function (c) {
+    if (c.coupon.code) (ownersByCode[c.coupon.code] || (ownersByCode[c.coupon.code] = [])).push(c);
+  });
+  eligible.forEach(function (c) {
+    var code = c.coupon.code, checks = [], info = [];
     if (!code) {
       checks.push({ ok: false, t: '待產碼' });
     } else {
       checks.push(WEB_CODE_RE.test(code) ? { ok: true, t: '格式正確（lumi 開頭、無空格）' } : { ok: false, t: '格式不符：須 lumi 開頭、無空格，只能中文或半形英數（R12）' });
-      var dup = hist.filter(function (h) { return h.code === code && h.id !== c.id && h.name !== c.name; });
+      var dup = hist.filter(function (h) { return h.code === code && String(h.id).trim() !== String(c.id).trim(); });
       checks.push(dup.length ? { ok: false, t: '與以前用過的碼重複：' + dup[0].id + ' ' + dup[0].name + '（R14）' } : { ok: true, t: '沒有和以前用過的碼重複' });
-      if (codes.indexOf(code) >= 0) checks.push({ ok: false, t: '本月重複使用同一個碼（R11 一碼一活動）' });
+      var duplicates = ownersByCode[code].filter(function (other) { return other.id !== c.id; });
+      if (duplicates.length) checks.push({ ok: false, t: '本月優惠碼重複：' + duplicates.map(function (other) { return other.id + ' ' + other.name; }).join('、') + '（R11 一碼一活動）' });
       var endTxt = c.endDate ? c.endDate + ' 23:59' : '';
-      if (endTxt) checks.push(String(c.coupon.expire).indexOf(endTxt) === 0 ? { ok: true, t: '到期＝活動結束日 23:59' } : { ok: false, t: '到期時間應為 ' + endTxt + '（R13）' });
+      checks.push(endTxt && String(c.coupon.expire).slice(0, 16) === endTxt ? { ok: true, t: '到期＝活動結束日 23:59' } : { ok: false, t: (endTxt ? '到期時間應為 ' + endTxt : '缺少活動結束日') + '（R13）' });
 webCouponRuleChecks_(checks, c, sets ? sets[code] : null, sets, month, green);
-      codes.push(code);
+      var settings = sets && sets[code];
+      if (settings && settings['備註']) info.push(String(settings['備註']));
+      if (checks.every(function (check) { return check.ok; })) codes.push(code);
     }
     rows.push({ id: c.id, name: c.name, period: c.period, code: code, expire: c.coupon.expire, perCode: c.coupon.perCode,
-                perMember: c.coupon.perMember, stack: c.coupon.stack, checks: checks });
+                perMember: c.coupon.perMember, stack: c.coupon.stack, checks: checks, info: info });
   });
   return { paste: codes.join(','), rows: rows };
 }
@@ -537,8 +558,8 @@ return;
 }
 var sw = webPct_(set['併用最慘毛利率']), nw = webPct_(set['不併用最慘毛利率']);
 var stack = String(c.coupon.stack || '').trim();
-var expect = sw === null ? '' : (sw >= green ? '可' : '不可');
 var overlapTxt = String(set['期間重疊的自動折扣'] || '').trim();
+var expect = sw === null ? '' : (overlapTxt === '無' || sw >= green ? '可' : '不可');
 if (nw !== null && nw < 0) checks.push({ ok: false, t: '即使不併用，最慘毛利 ' + pct(nw) + ' 仍會賠錢，這檔不該產碼（R06）' });
 if (!expect) {
 checks.push({ ok: false, t: '系統產碼設定沒有併用最慘毛利率，可否併用沒有依據（R16）' });
