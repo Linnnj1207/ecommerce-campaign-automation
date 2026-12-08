@@ -231,8 +231,42 @@ weekSend: webReadWeekSend_(ss),
     coupons: webCoupons_(ss, campaigns, month, noCache),
     scale: webReadScale_(ss),
     rankType: webReadTable_(ss, '活動類型排行'),
-    rankAct: webReadTable_(ss, '活動排行')
+    rankAct: webReadTable_(ss, '活動排行'),
+    bonus: webBonus_(today, noCache)
   };
+}
+
+/* ---------------- 加分項：活動毛利檢討、素材 A/B 比較（Python 產出，GitHub 只讀） ---------------- */
+
+/**
+ * 讀 GitHub outputs/ 的兩份 Python 報表（檔名帶「今天」日期）：
+ *   活動毛利檢討_<今天>.xlsx（margin_review.py）→ 工作表「檢討總表」
+ *   素材AB比較_<今天>.xlsx（ab_test.py）→ 工作表「比較結果」「素材明細」
+ * 回傳 { review: {head, rows}|null, ab: {head, rows}|null, abDetail: {head, rows}|null, date }
+ */
+function webBonus_(today, noCache) {
+  var date = Utilities.formatDate(today, 'Asia/Taipei', 'yyyy-MM-dd');
+  var cache = CacheService.getScriptCache(), key = 'web_bonus_' + date;
+  if (!noCache) { var hit = cache.get(key); if (hit) return JSON.parse(hit); }
+  var read = function (name) {
+    try {
+      var url = 'https://raw.githubusercontent.com/' + WEB_REPO + '/' + WEB_BRANCH + '/outputs/' + encodeURIComponent(name + '_' + date + '.xlsx');
+      var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+      return r.getResponseCode() === 200 && typeof readXlsx_ === 'function' ? readXlsx_(r.getBlob()) : null;
+    } catch (e) { console.warn(name + '：' + e.message); return null; }
+  };
+  var table = function (book, sheet) {
+    var t = book && book[sheet];
+    if (!t || !t.length) return null;
+    var head = (t[0] || []).map(function (h) { return String(h).trim(); });
+    var rows = t.slice(1).filter(function (r) { return r.join('') !== ''; })
+      .map(function (r) { return head.map(function (_, j) { return r[j] === undefined || r[j] === null ? '' : String(r[j]); }); });
+    return { head: head, rows: rows };
+  };
+  var review = read('活動毛利檢討'), ab = read('素材AB比較');
+  var out = { date: date, review: table(review, '檢討總表'), ab: table(ab, '比較結果'), abDetail: table(ab, '素材明細') };
+  try { cache.put(key, JSON.stringify(out), WEB_CACHE_SEC); } catch (e) { /* 超過快取大小就不快取 */ }
+  return out;
 }
 
 /* ---------------- 人做決定：送審／重新送審（R05） ---------------- */
