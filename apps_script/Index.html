@@ -371,7 +371,7 @@ var put=function(re){ var x=pick(re); if(!x) return null; used[x.title]=1; if(!(
 if(pick(/投廣週報/)){
   h+='<details class="report-details"><summary>查看投廣週報與調整建議</summary>';
   put(/投廣週報/);
-  h+='<div id="send-wrap">'+sendBox()+'</div>'+detailBlock(d)+'<div id="scale-wrap">'+scaleBlock(d)+'</div></details>';
+  h+='<div id="send-wrap">'+sendBox()+'</div>'+detailBlock(d)+'<div id="scale-wrap">'+scaleBlock(d)+'</div>'+abBlock(d)+'</details>';
 }
 if(pick(/優惠碼成效/)){
   h+='<details class="report-details"><summary>查看優惠碼對帳</summary>';
@@ -381,6 +381,7 @@ if(pick(/優惠碼成效/)){
 var risk=pick(/風險燈號/);
 if(risk){ used[risk.title]=1; h+=managerRisk(risk,cs,'marketing-risk'); }
 var earn=pick(/真的有賺/); if(earn){ used[earn.title]=1; if(!MGR) h+=rankBlock(d)+section(earn); }
+h+=marginReviewBlock(d);
 put(/圖表/);
 // 其他沒列到的段落照原樣放最後
 secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)||used[x.title]) return; if(MGR&&/真的有賺|圖表/.test(x.title)) return; h+=section(x); });
@@ -656,6 +657,52 @@ function rankBlock(d){
     h+='</table></details>';
   }
   return h+'</div>';
+}
+/* 加分項：活動結束後比較實際毛利與提案預估（Python margin_review.py，網頁從 GitHub 讀） */
+function marginReviewBlock(d){
+  var h='<h2>🧾 活動毛利檢討 <small>活動結束後比較實際毛利與提案預估，讓下次提案更準｜只算已完成訂單</small></h2><div class="sec">';
+  var t=(d.bonus||{}).review;
+  if(!t||!t.rows.length) return h+'<div class="muted">尚未產生。由 Python（margin_review.py）計算，產出 outputs/活動毛利檢討_'+esc((d.bonus||{}).date||d.today)+'.xlsx 推上 GitHub 後顯示在這裡。</div></div>';
+  var hd=t.head, g=function(r,k){var i=hd.indexOf(k);return i<0?'':r[i]};
+  var cut=g(t.rows[0],'資料截止'); if(cut) h+='<div class="note" style="margin-top:0">訂單資料到 '+esc(cut)+'</div>';
+  h+='<table><tr><th>活動</th><th>狀態</th><th>完成訂單</th><th>實際毛利率</th><th>最低單筆</th><th>預估最慘</th><th>判讀</th></tr>';
+  t.rows.forEach(function(r){
+    var v=g(r,'判讀'), bad=/⚠/.test(v), skip=/^不比較|沒有已完成訂單|無法試算/.test(v);
+    var src=g(r,'預估來源');
+    h+='<tr'+(skip?' style="color:var(--mute)"':'')+'><td><b>'+esc(g(r,'編號'))+'</b> '+esc(g(r,'活動'))+'<div class="muted" style="font-size:12px">'+esc(g(r,'類型'))+'｜'+esc(g(r,'期間'))+'</div></td>'+
+       '<td style="white-space:nowrap">'+esc(g(r,'狀態'))+'</td><td>'+esc(g(r,'完成訂單'))+'</td><td><b>'+esc(g(r,'實際毛利率'))+'</b></td><td>'+esc(g(r,'實際最低單筆毛利率'))+'</td>'+
+       '<td>'+esc(g(r,'預估最慘毛利率'))+(src&&src!=='—'?'<div class="muted" style="font-size:12px">'+esc(/回算/.test(src)?'系統回算':'提案試算')+'</div>':'')+'</td>'+
+       '<td>'+(skip?esc(v):'<span class="badge '+(bad?'bad':'ok')+'">'+(bad?'需檢查':'符合預估')+'</span> '+esc(v.replace(/^⚠\s*/,'')))+'</td></tr>';
+  });
+  return h+'</table><div class="note">預估最慘是下限，實際平均本來就該高於它；若有訂單比預估最慘還低，代表試算漏算了某種疊加或成本。10–11 月活動當時沒有提案試算，用同一套最慘疊加試算回算。組合價、贈品在訂單匯出無法辨識，不比較。</div></div>';
+}
+/* 加分項：同一廣告活動的素材 A/B 比較（Python ab_test.py，網頁從 GitHub 讀） */
+function abBlock(d){
+  var h='<h2>🆚 素材 A/B 比較 <small>同一廣告活動底下的素材，只比同時期的日子｜CPA 低者勝出，差距要夠大才算數</small></h2><div class="sec">';
+  var t=(d.bonus||{}).ab;
+  if(!t||!t.rows.length) return h+'<div class="muted">尚未產生。由 Python（ab_test.py）計算，產出 outputs/素材AB比較_'+esc((d.bonus||{}).date||d.today)+'.xlsx 推上 GitHub 後顯示在這裡。</div></div>';
+  var hd=t.head, g=function(r,k){var i=hd.indexOf(k);return i<0?'':r[i]};
+  var per=g(t.rows[0],'資料期間'); if(per) h+='<div class="note" style="margin-top:0">資料期間：'+esc(per)+'</div>';
+  var money=function(v){return /^-?\d+(\.\d+)?$/.test(v)?'$'+num(v):(v||'—')};
+  h+='<table><tr><th>平台｜廣告活動</th><th>結果</th><th>勝出素材</th><th>對手</th><th>差距</th><th>說明</th></tr>';
+  t.rows.forEach(function(r){
+    var res=g(r,'結果'), cls=res==='勝出'?'ok':res==='再觀察'?'warn':'';
+    var win=g(r,'勝出素材'), lose=g(r,'對手素材');
+    h+='<tr><td>'+esc(g(r,'平台'))+'<div class="muted" style="font-size:12px">'+esc(g(r,'廣告活動'))+'｜'+esc(g(r,'比較期間'))+'（'+esc(g(r,'同時期天數'))+' 天）</div></td>'+
+       '<td style="white-space:nowrap"><span class="badge '+cls+'">'+esc(res)+'</span></td>'+
+       '<td>'+(win&&win!=='—'?'<b>'+esc(win)+'</b><div class="muted" style="font-size:12px">CPA '+money(g(r,'勝出 CPA'))+'｜ROAS '+esc(g(r,'勝出 ROAS'))+'</div>':'—')+'</td>'+
+       '<td>'+(lose&&lose!=='—'?esc(lose)+'<div class="muted" style="font-size:12px">CPA '+money(g(r,'對手 CPA'))+'｜ROAS '+esc(g(r,'對手 ROAS'))+'</div>':'—')+'</td>'+
+       '<td style="white-space:nowrap">'+esc(g(r,'CPA 差距')||'—')+'</td><td>'+esc(g(r,'說明'))+'</td></tr>';
+  });
+  h+='</table>';
+  var a=(d.bonus||{}).abDetail;
+  if(a&&a.rows.length){
+    var ak=['平台','廣告活動','排名','素材','花費（未稅）','購買數','CPA','ROAS','點擊率'].filter(function(k){return a.head.indexOf(k)>=0});
+    h+='<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--brand)">看每支素材的數字</summary><table style="margin-top:8px"><tr>'+ak.map(function(k){return '<th>'+esc(k)+'</th>'}).join('')+'</tr>';
+    a.rows.forEach(function(r){ h+='<tr>'+ak.map(function(k){var v=r[a.head.indexOf(k)]||''; if(/花費|^CPA$/.test(k)) v=v===''||v==='nan'?'—':money(String(Math.round(Number(v)))); return '<td>'+esc(v)+'</td>'}).join('')+'</tr>'; });
+    h+='</table></details>';
+  }
+  return h+'<div class="note">「勝出」＝兩支 CPA 若其實一樣，購買數會照花費比例分；差到純靠運氣不太可能（p &lt; 0.05）才算勝出，否則標「再觀察」。加好友廣告看好友數，不比 CPA（R35）。</div></div>';
 }
 function scaleBlock(d){
   var h='<h2>📈 加碼追蹤 <small>R32 加碼後至少觀察 48 小時｜R33 加碼後連續兩天 CPA 高於整體平均 → 回原預算</small></h2><div class="sec">';
