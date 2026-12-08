@@ -84,6 +84,26 @@
   @media(max-width:860px){.camp-head{grid-template-columns:1fr}.chev{display:none}.steps{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.act{grid-template-columns:1fr}}
 .mgr .mk-only{display:none}
 #vbtn{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.6)}
+.material-suggestions{display:grid;gap:8px;margin:8px 0 16px}
+.material-suggestion{padding:10px 13px;border-left:3px solid var(--brand);border-radius:0 8px 8px 0;background:var(--bg);overflow-wrap:anywhere}
+.material-suggestion h4,.material-suggestion p{margin:0}
+.material-suggestion p+p,.material-suggestion h4+p{margin-top:4px}
+.mgr #toc,.mgr .quote,.mgr button[onclick^="runN8n"]{display:none}
+.manager-entries{display:grid;gap:8px;margin-top:16px}
+.manager-entry{background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.manager-entry summary{cursor:pointer;padding:4px 0}
+.manager-entry summary strong{margin-left:8px}
+.manager-entry .sec{overflow-x:auto}
+.manager-proposal{padding:8px 0;border-top:1px solid var(--line)}
+.manager-proposal summary small{color:var(--mute);margin-left:6px}
+.risk-red{color:var(--bad)}
+.risk-yellow{color:var(--warn)}
+.risk-green{color:var(--ok)}
+.risk-indicator{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;font-weight:700;white-space:nowrap}
+.risk-indicator::before{content:'';width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:currentColor}
+.manager-risk-row,.manager-risk-group{border-top:1px solid var(--line);padding:8px 0}
+.manager-risk-row>div{margin-top:3px;overflow-wrap:anywhere}
+.risk-proposal-link{padding:0;border:0;background:none;color:var(--brand);font:inherit;text-decoration:underline;cursor:pointer;text-align:left}
 </style>
 </head>
 <body>
@@ -117,6 +137,7 @@ function applyZoom(){
 function zoomBy(d){ ZOOM_ADJ=Math.round((ZOOM_ADJ+d)*10)/10; try{localStorage.setItem('lumiZoomAdj',ZOOM_ADJ)}catch(e){} applyZoom(); }
 window.addEventListener('resize',applyZoom);
 var DATA = null;
+var DISPLAYED_CONTENT = null;
 /* 主管檢視（逐字稿 9:39：主管只看最前面的重點跟調整建議，後面的明細是給行銷看的）
    網址帶 role=manager 預設主管檢視（LINE 給主管的連結用）；右上按鈕可切換。只是畫面簡化，不是權限控管。 */
 var MGR=false;
@@ -136,7 +157,14 @@ function runN8n(job, b){
 function load(noCache,refresh){
   var btn=document.getElementById('btn'); btn.disabled=true; btn.textContent=refresh?'更新中…':'讀取中…';
   document.getElementById('sub').textContent = refresh?'重新計算儀表板中…':'讀取中…';
-  google.script.run.withSuccessHandler(function(d){render(d);btn.disabled=false;btn.textContent='🔄 立即更新';openFromUrl();}).withFailureHandler(function(e){
+  google.script.run.withSuccessHandler(function(d){
+    var previous=DISPLAYED_CONTENT;
+    var canCompare=refresh&&DATA&&!DATA.ghError&&!d.ghError;
+    render(d);
+    var unchanged=canCompare&&previous===DISPLAYED_CONTENT;
+    if(unchanged) document.getElementById('sub').textContent+='｜已檢查，沒有變更';
+    btn.disabled=false; btn.textContent='🔄 立即更新'; openFromUrl();
+  }).withFailureHandler(function(e){
     btn.disabled=false;btn.textContent='🔄 立即更新';
     document.getElementById('app').innerHTML = '<div class="err">讀取失敗：'+esc(e.message)+'</div>';
   }).webGetData(!!noCache,!!refresh);
@@ -164,18 +192,136 @@ if(staleAny(c)){var ls=s[s.length-1]; ls.cls='bad'; ls.t='⚠ 舊版素材｜'+l
   return s;
 }
 
+/* 區塊標題用的月份：DATA.month 例如 2026-12 → 「12 月」 */
+function MONL(){ var m=(String((DATA||{}).month||'').match(/-(\d{1,2})/)||[])[1]; return m?parseInt(m,10)+' 月':'本月'; }
+function managerRisk(section,campaigns){
+  var groups={red:[],yellow:[],green:[]};
+  var colors={'🔴':'red','🟡':'yellow','🟢':'green'};
+  function indicator(tone,label){
+    return '<strong class="risk-indicator risk-'+tone+'">'+esc(label)+'</strong>';
+  }
+  section.rows.forEach(function(row){
+    if(colors[row[0]]) groups[colors[row[0]]].push(row);
+  });
+  function riskTarget(target,description){
+    var pair=target.match(/^([A-Z]\d+)\s*×\s*([A-Z]\d+)$/);
+    var single=target.match(/^([A-Z]\d+)\s+(.+)$/);
+    var coupon=target.match(/^(.+?)（([A-Z]\d+)\s+(.+)）$/);
+    function activity(id,fallback){
+      var campaign=campaigns.find(function(c){return c.id===id;});
+      var label=(campaign&&campaign.name)||fallback;
+      var text=label?label+'（'+id+'）':id;
+      return campaign?'<button type="button" class="risk-proposal-link" data-proposal="'+esc(id)+'" onclick="URL_ID=this.dataset.proposal;openFromUrl()">'+esc(text)+'</button>':esc(text);
+    }
+    if(pair){
+      var other=(description.match(/既有「([^」]+)」/)||[])[1];
+      return activity(pair[1])+' × '+activity(pair[2],other);
+    }
+    if(single) return activity(single[1],single[2]);
+    if(coupon) return activity(coupon[2],coupon[3])+' · '+esc(coupon[1]);
+    return esc(target);
+  }
+  function memberLimitSummary(description){
+    var match=description.match(/((?:\d{4}\s*年\s*)?\d{1,2}\s*月)?\s*(?:有)?\s*(\d[\d,]*)\s*位會員/);
+    if(!match||!/超過每會員限用|超過限用次數/.test(description)) return '';
+    var period=(match[1]||'').replace(/\s+/g,'');
+    return (period?period+'有':'共有')+' '+match[2]+' 位會員超過限用次數';
+  }
+  function items(rows){
+    return rows.map(function(row){
+      var description=row[3]||'', next='', status='';
+      if(row[1]==='最慘疊加毛利'){
+        var review=(description.match(/（(草稿|待審|審核通過|退回)）$/)||[])[1];
+        if(review){
+          status=review==='退回'?'已退回':review;
+          description=description.replace(/（(草稿|待審|審核通過|退回)）$/,'');
+        }
+      }
+      var split=description.match(/^(.*?)[；，]((?:先確認|確認後台|確認最慘疊加毛利).*)$/);
+      if(split){description=split[1];next=split[2];}
+      if(!next&&row[1]==='時間重疊會疊加') next='確認疊加後的最低毛利';
+      if(!next&&row[1]==='碼使用異常') next='核對後台優惠碼設定與訂單紀錄';
+      var memberSummary=row[1]==='碼使用異常'&&memberLimitSummary(description);
+      if(memberSummary){
+        return '<article class="manager-risk-row">'+indicator(colors[row[0]],row[1])+
+          '<div>'+esc((row[2]||'')+'｜'+memberSummary)+'</div>'+
+          '<details><summary>查看會員明細</summary><div class="muted">'+esc(description)+'</div></details>'+
+          (next?'<div><b>下一步</b> '+esc(next)+'</div>':'')+'</article>';
+      }
+      return '<article class="manager-risk-row">'+indicator(colors[row[0]],row[1])+
+        (status?' <span class="muted">· '+esc(status)+'</span>':'')+
+        '<div>'+riskTarget(row[2]||'',description)+'</div><div class="muted">'+esc(description)+'</div>'+
+        (next?'<div><b>下一步</b> '+esc(next)+'</div>':'')+'</article>';
+    }).join('');
+  }
+  var h='<details class="manager-entry manager-risk-entry"><summary>風險燈號</summary>';
+  [['red','紅燈'],['yellow','黃燈'],['green','綠燈']].forEach(function(group){
+    var rows=groups[group[0]];
+    h+='<details class="manager-risk-group"'+(group[0]==='red'&&rows.length?' open':'')+'><summary>'+group[1]+' '+rows.length+' 筆</summary>'+
+      (rows.length?items(rows):'<p class="muted">目前沒有'+group[1]+'項目。</p>')+'</details>';
+  });
+  if(!groups.red.length&&!groups.yellow.length&&!groups.green.length) h+='<p class="muted">目前沒有風險提醒。</p>';
+  return h+'</details>';
+}
+function managerDashboard(d,sections,summary){
+  var h='<h2>主管重點</h2>';
+  if(summary&&summary.rows.length>=2){
+    h+='<div class="kpis">'+summary.rows[0].map(function(label,i){
+      return /週花費|ROAS/.test(label)?kpiTile(label,summary.rows[1][i]):'';
+    }).join('')+'</div>';
+    if(summary.rows[2]) h+='<p class="muted">'+esc(summary.rows[2].filter(String).join('　'))+'</p>';
+  }
+  h+='<div class="manager-entries">';
+  ['待審','審核通過','退回','草稿'].forEach(function(status,index){
+    var matches=d.campaigns.map(function(c,i){return {campaign:c,index:i};}).filter(function(item){return item.campaign.review.status===status;});
+    if(index>1&&!matches.length) return;
+    var label=status==='待審'?'待審提案':status;
+    h+='<details class="manager-entry"><summary>'+esc(label)+' <strong>'+matches.length+' 檔</strong></summary>';
+    h+=matches.length?matches.map(function(item){
+      var c=item.campaign;
+      return '<details class="manager-proposal" id="c'+item.index+'"><summary>'+esc(c.name)+' <small>'+esc(c.id)+'</small></summary>'+detail(c)+'</details>';
+    }).join(''):'<p class="muted">目前沒有'+esc(label)+'。</p>';
+    h+='</details>';
+  });
+  var weekly=sections.find(function(x){return /投廣週報/.test(x.title);});
+  if(weekly){
+    var week=weekOf(weekly);
+    var accepted=Object.values(d.decisions||{}).filter(function(x){return x.week===week&&x.decision==='採納'&&/加碼|暫停/.test(x.suggestion);});
+    h+='<details class="manager-entry"><summary>行銷採納的調整建議 <strong>'+accepted.length+' 項</strong></summary>';
+    h+=accepted.length?'<ul>'+accepted.map(function(x){
+      var original=((d.week&&d.week.actions)||[]).find(function(a){return a.ad===x.ad&&a.platform===x.platform;});
+      var advice=x.text||(original&&original.why)||'';
+      return '<li><b>'+esc(x.suggestion)+' · '+esc(x.ad)+'（'+esc(x.platform)+'）</b>'+(advice?'<p>'+esc(advice)+'</p>':'')+'</li>';
+    }).join('')+'</ul>':'<p class="muted">這期週報尚無採納的調整建議。</p>';
+    h+='</details>';
+  }
+  sections.filter(function(x){return /風險燈號|上月優惠碼成效/.test(x.title);}).forEach(function(x){
+    if(/風險燈號/.test(x.title)) h+=managerRisk(x,d.campaigns);
+    else h+='<details class="manager-entry"><summary>上月優惠碼成效</summary>'+section(x).replace(/<h2>.*?<\/h2>/,'')+'</details>';
+  });
+  return h+'</div>';
+}
 function render(d){
   DATA=d; DK=[]; CP=[]; setViewBtn();
   document.getElementById('sub').textContent='讀取時間 '+d.updated+'｜以「今天＝'+d.today+'」計算｜'+d.month+' 活動';
   var h='';
-  if(MGR) h+='<div class="note" style="background:#eef2f7;color:#4a6584;padding:8px 12px;border-radius:8px;margin:0 0 14px">👔 主管檢視：只顯示重點、每檔活動與提案、風險燈號、<b>行銷已確認</b>的調整建議與上月優惠碼成效（逐字稿 9:39）。按右上「📋 完整檢視」看全部明細。</div>';
   if(d.ghError) h+='<div class="err">'+esc(d.ghError)+'（狀態仍以活動主檔為準）</div>';
 
   // ① 主管重點：讀組員儀表板（找不到才用備用算法）
   var secs=(d.dash&&d.dash.sections)||[];
+// 區塊依驗收順序重排，網頁上不顯示儀表板分頁的圈圈編號（試算表不動）
+secs.forEach(function(x){ x.title=String(x.title||'').replace(/^[\u2460-\u2473\u24EA\u2776-\u277F]\s*/,''); });
   var s1=secs.filter(function(x){return /主管重點/.test(x.title)})[0];
   var cs=d.campaigns;
-  if(s1&&s1.rows.length>=2){
+  if(MGR){
+    h+=managerDashboard(d,secs,s1);
+    DISPLAYED_CONTENT=JSON.stringify([d.today,d.month,h]);
+    document.getElementById('app').innerHTML=h;
+    openFromUrl();
+    return;
+  }
+  h+='<div id="todo-wrap"></div>';
+if(s1&&s1.rows.length>=2){
     h+='<h2>'+esc(s1.title)+' <small>'+esc(s1.note)+'</small></h2><div class="kpis">';
     var lab=s1.rows[0], val=s1.rows[1];
     lab.forEach(function(l,i){ if(!l&&!val[i]) return; h+=kpiTile(l||'草稿',val[i]||'',/變化/.test(l)?val[i]:''); });
@@ -189,24 +335,38 @@ function render(d){
   var s2=secs.filter(function(x){return /每檔活動/.test(x.title)})[0], reg={};
   if(s2&&s2.rows.length){ var hd=s2.rows[0]; s2.rows.slice(1).forEach(function(r){var m=String(r[0]).match(/^(D\d+)/); if(m){var o={};hd.forEach(function(k,i){o[k||('欄'+i)]=r[i]||''});reg[m[1]]=o;}}); }
   cs.forEach(function(c){c.dashRow=reg[c.id]||null});
-  h+='<h2>每檔活動走到哪 <small>點一下看提案、文案、素材與短影音｜未核准的活動後面自動鎖住（R08）</small></h2>';
+  h+='<h2>📋 '+MONL()+'活動提案 <small>每檔活動走到哪｜點一下看提案、文案、素材與短影音｜未核准的活動後面自動鎖住（R08）</small></h2>';
   cs.forEach(function(c,i){h+=card(c,i)});
 
   if(!MGR) h+=couponBlock(d.coupons);
   // ③ 之後的段落：照組員儀表板內容，用同一套樣式顯示
-  secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)) return; if(MGR&&/真的有賺|圖表/.test(x.title)) return; h+=section(x); if(/投廣週報/.test(x.title)&&!MGR) h+='<div id="send-wrap">'+sendBox()+'</div>'+detailBlock(d)+'<div id="scale-wrap">'+scaleBlock(d)+'</div>'; if(/真的有賺/.test(x.title)) h+=rankBlock(d); });
+// 依驗收順序：優惠碼 → 碼成效 → 週報與建議 → 加碼追蹤 → 風險燈號 → 活動排行 → 素材排行 → 圖表
+var used={}, pick=function(re){ return secs.filter(function(x){ return re.test(x.title)&&!used[x.title]; })[0]; };
+var put=function(re){ var x=pick(re); if(!x) return null; used[x.title]=1; if(!(MGR&&/真的有賺|圖表/.test(x.title))) h+=section(x); return x; };
+put(/優惠碼成效/);
+if(put(/投廣週報/)&&!MGR) h+='<div id="send-wrap">'+sendBox()+'</div>'+detailBlock(d)+'<div id="scale-wrap">'+scaleBlock(d)+'</div>';
+put(/風險/);
+var earn=pick(/真的有賺/); if(earn){ used[earn.title]=1; if(!MGR) h+=rankBlock(d)+section(earn); }
+put(/圖表/);
+// 其他沒列到的段落照原樣放最後
+secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)||used[x.title]) return; if(MGR&&/真的有賺|圖表/.test(x.title)) return; h+=section(x); });
+  // Compare the dashboard and activity details before adding the refresh timestamp.
+  var copyEntries=CP.length;
+  var details=cs.map(detail);
+  CP.length=copyEntries;
+  DISPLAYED_CONTENT=JSON.stringify([d.today,d.month,h.replace(/data:image\/png;base64,[A-Za-z0-9+/=]+/g,'chart-image'),details]);
   h+='<p class="muted" style="margin-top:28px;font-size:12.5px">資料來源：活動主檔（LINE 審核由 n8n 回寫）、「儀表板」分頁（'+esc((d.dash&&d.dash.updated)||'')+'）；提案明細、文案、腳本與素材讀自 <a href="'+d.repo+'">GitHub 專案</a> 的系統產出。送審、投放決定、腳本與文案修改會寫進試算表對應的紀錄分頁，其餘只讀。</p>';
   document.getElementById('app').innerHTML=h;
-  buildToc();
+  refreshTodo(); buildToc();
 }
 /* 目錄：依頁面上的各區標題自動產生，點了平滑捲動；捲動時標亮目前所在區 */
-var TOC_NAMES=[[/主管重點/,'重點'],[/每檔活動/,'每檔活動'],[/本月優惠碼/,'優惠碼'],[/風險/,'風險燈號'],[/投廣週報/,'週報與建議'],[/加碼追蹤/,'加碼追蹤'],
+var TOC_NAMES=[[/今天要處理/,'今天要處理'],[/主管重點/,'重點'],[/活動提案/,function(){return MONL()+'活動提案'}],[/優惠碼（貼進/,function(){return MONL()+'優惠碼'}],[/風險/,'風險燈號'],[/投廣週報/,'週報與建議'],[/加碼追蹤/,'加碼追蹤'],
   [/優惠碼成效/,'10 月碼成效'],[/什麼真的有賺/,'素材排行'],[/哪種活動/,'活動排行'],[/圖表/,'圖表']];
 function buildToc(){
   var nav=document.getElementById('toc'), hs=[].slice.call(document.querySelectorAll('#app h2')), links=[];
   hs.forEach(function(h,i){
     var t=h.childNodes[0]?String(h.childNodes[0].textContent).trim():h.textContent, name=null;
-    TOC_NAMES.forEach(function(m){ if(!name&&m[0].test(t)) name=m[1]; });
+    TOC_NAMES.forEach(function(m){ if(!name&&m[0].test(t)) name=(typeof m[1]==='function')?m[1]():m[1]; });
     if(!name) name=t.replace(/^[\u2460-\u2473]\s*/,'').replace(/^[^\u4e00-\u9fffA-Za-z0-9]+/,'').slice(0,6);
     h.id='sec-'+i; links.push('<a href="#sec-'+i+'" data-i="'+i+'">'+esc(name)+'</a>');
   });
@@ -286,7 +446,7 @@ function decide(idx,dec){
   document.querySelectorAll('#dc-'+idx+' button').forEach(function(b){b.disabled=true});
   google.script.run.withSuccessHandler(function(r){
       // 就地更新：只換這一格與「加碼追蹤」，不重讀整頁
-      DATA.decisions=r.decisions; refreshSend();
+      DATA.decisions=r.decisions; refreshSend(); refreshTodo();
       var cell=document.getElementById('dc-'+idx), tmp=document.createElement('div');
       tmp.innerHTML=decideCell(k.x,k.head,k.row,idx); cell.replaceWith(tmp.firstChild);
 var dt=document.getElementById('dt-'+idx); if(dt) dt.innerHTML=sugText(idx);
@@ -333,7 +493,7 @@ function refreshSend(){ var w=document.getElementById('send-wrap'); if(w) w.inne
 function sendMgr(){
   var acts=sendActs(); if(!acts.length) return; var week=acts[0].k.week;
   var b=document.getElementById('sendbtn'); if(b){ b.disabled=true; b.textContent='送出中…'; }
-  google.script.run.withSuccessHandler(function(r){ DATA.weekSend=r.weekSend; SENDRES={week:week,sent:r.sent,message:r.message,text:r.text}; refreshSend(); })
+  google.script.run.withSuccessHandler(function(r){ DATA.weekSend=r.weekSend; SENDRES={week:week,sent:r.sent,message:r.message,text:r.text}; refreshSend(); refreshTodo(); })
     .withFailureHandler(function(e){ SENDRES={week:week,err:(e&&e.message)||String(e)}; refreshSend(); })
     .webSendToManager(week);
 }
@@ -342,6 +502,54 @@ function copySend(){
   var ok=false; try{ ok=document.execCommand('copy'); }catch(e){}
   if(!ok&&navigator.clipboard) navigator.clipboard.writeText(t.value).then(function(){ document.getElementById('copyok').textContent='已複製'; });
   else document.getElementById('copyok').textContent=ok?'已複製':'請手動全選後複製';
+}
+/* 行銷檢視：今天要處理的事。逐字稿 11:06「我只想做判斷：挑提案、改文案、決定廣告要不要加碼」——
+   只列需要行銷判斷或動手的事，資料都從系統現有欄位算出，數量 0 的不顯示，做完自動消失。 */
+/* 跳到區塊：留出頂端固定目錄列的高度，標題才不會被擋住 */
+function goTo(el){ if(!el) return; var nav=document.getElementById('toc'), off=(nav?nav.offsetHeight:0)+16; window.scrollTo({top:el.getBoundingClientRect().top+window.pageYOffset-off,behavior:'smooth'}); }
+function goSec(re){ var hs=document.querySelectorAll('#app h2'); for(var i=0;i<hs.length;i++){ if(re.test(hs[i].textContent)){ goTo(hs[i]); return; } } }
+function goCard(id){ var i=-1; (DATA.campaigns||[]).forEach(function(c,k){ if(c.id===id) i=k; }); var el=document.getElementById('c'+i); if(!el) return; var dd=document.getElementById('d'+i); if(dd&&!dd.innerHTML) toggle(i); goTo(el); }
+function goSend(){ var w=document.getElementById('send-wrap'); if(w) w.scrollIntoView({behavior:'smooth',block:'center'}); }
+function copyCodes(){ var t=(DATA.coupons||{}).paste||''; var ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} document.body.removeChild(ta); if(!ok&&navigator.clipboard) navigator.clipboard.writeText(t); var b=document.getElementById('copycodes'); if(b) b.textContent='已複製 ✓'; }
+function todoItems(d){
+  var out=[], cs=d.campaigns||[];
+  var DEC={tc:'#7A2E43',tb:'#F7E4E8'}, FIX={tc:'#7A4410',tb:'#FCEBD7'}, CHK={tc:'#1F4E70',tb:'#E3EEF6'};
+  var acts=sendActs(), pend=acts.filter(function(a){ return !a.dec; });
+  if(pend.length) out.push({c:DEC,tag:'要決定',title:'週報調整建議待決定',n:pend.length,unit:'支',list:pend.map(function(a){ return (/加碼/.test(a.k.sug)?'⬆ 加碼　':'⏸ 暫停　')+a.k.platform+'　'+a.k.ad; }),src:'逐字稿 7:50｜R28、R34',btn:'前往決定 →',go:'goSec(/投廣週報/)'});
+  if(acts.length){ var wk=acts[0].k.week, st=(d.weekSend||{})[wk];
+    if(!(st&&/已送出/.test(st.status))) out.push({c:DEC,tag:'要送出',title:'週報 '+wk+' 還沒送給主管',n:0,list:[],src:'逐字稿 6:47'+(pend.length?'｜上面決定完才能送':''),btn:'前往送出 →',go:'goSend()'}); }
+  var rej=cs.filter(function(c){ return c.review&&c.review.status==='退回'; });
+  if(rej.length) out.push({c:FIX,tag:'要修改',title:'主管退回的提案',n:rej.length,unit:'檔',list:rej.map(function(c){ return c.id+'　'+c.name+(c.review.comment?'（主管意見：'+c.review.comment+'）':''); }),src:'逐字稿 2:22｜改完再送審',btn:'前往提案 →',go:"goCard('"+rej[0].id+"')"});
+  var scr=cs.filter(function(c){ var s=c.approved&&c.creative&&c.creative.script; return s&&(!s.time||s.stale); });
+  if(scr.length) out.push({c:FIX,tag:'要修改',title:'短影音腳本待確認',n:scr.length,unit:'檔',list:scr.map(function(c){ return c.id+'　'+c.name+(c.creative.script.stale?'（核准版本已更新，要重看）':'（AI 初稿，還沒看過）'); }),src:'逐字稿 6:18｜先出腳本給我改',btn:'前往腳本 →',go:"goCard('"+scr[0].id+"')"});
+  var cp=d.coupons||{}, yr=String(d.month||'').slice(0,4), today=String(d.today||'');
+  var toPaste=(cp.rows||[]).filter(function(r){ var m=String(r.period||'').match(/^(\d{1,2})\/(\d{1,2})/); if(!m) return true; return (yr+'-'+('0'+m[1]).slice(-2)+'-'+('0'+m[2]).slice(-2))>today; });
+  if(toPaste.length) out.push({c:CHK,tag:'要貼上',title:'新優惠碼要貼進官網後台',n:toPaste.length,unit:'組',list:toPaste.map(function(r){ return r.code+'　（'+r.id+'，'+r.period+(r.perMember?'，每會員限用 '+r.perMember:'')+'）'; }),src:'逐字稿 4:01、10:50｜活動開始前貼好',copy:true});
+  var risk=((d.dash&&d.dash.sections)||[]).filter(function(x){ return /風險/.test(x.title); })[0];
+  var red=risk?risk.rows.slice(1).filter(function(r){ return String(r[0]).indexOf('🔴')>=0; }):[];
+  if(red.length) out.push({c:CHK,tag:'要確認',title:'紅燈',n:red.length,unit:'筆',list:red.map(function(r){ return r[1]+'：'+r[2]+'　'+(r[3]||''); }),src:'逐字稿 4:27｜R17、R18',btn:'前往燈號 →',go:'goSec(/風險/)'});
+  if(d.scale&&d.scale.rows&&d.scale.rows.length){ var hd=d.scale.head, si=hd.indexOf('狀態'), pi=hd.indexOf('平台'), ai=hd.indexOf('素材');
+    var back=si<0?[]:d.scale.rows.filter(function(r){ return /回原/.test(r[si]); });
+    if(back.length) out.push({c:FIX,tag:'要調整',title:'加碼後要回原預算',n:back.length,unit:'支',list:back.map(function(r){ return (pi>=0?r[pi]:'')+'　'+(ai>=0?r[ai]:''); }),src:'逐字稿 8:45｜R33',btn:'前往加碼追蹤 →',go:'goSec(/加碼追蹤/)'}); }
+  return out;
+}
+function refreshTodo(){
+  var w=document.getElementById('todo-wrap'); if(!w||!DATA) return;
+  var it=todoItems(DATA);
+  var h='<h2>✅ 今天要處理的事 <small>'+(it.length?it.length+' 項｜':'')+'只列需要你判斷或動手的事，做完自動消失（逐字稿 11:06）</small></h2><div class="sec" style="display:flex;flex-direction:column;gap:10px">';
+  if(!it.length) h+='<div class="muted">今天沒有待辦。</div>';
+  it.forEach(function(x,k){
+    var act=x.copy?'<button id="copycodes" onclick="copyCodes()" style="min-height:40px;padding:0 14px;border-radius:8px;border:0;background:#1F4E70;color:#fff;font-size:14px;cursor:pointer">複製整串</button>'
+      :'<button onclick="'+x.go+'" style="min-height:40px;padding:0 14px;border-radius:8px;border:1px solid #8C5A68;background:#fff;color:#8C5A68;font-size:14px;cursor:pointer">'+esc(x.btn)+'</button>';
+    h+='<details'+(k===0?' open':'')+' style="border:1px solid #E6E0D8;border-radius:10px;background:#FBF9F6">'+
+      '<summary style="padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;cursor:pointer">'+
+      '<span style="min-width:60px;padding:3px 10px;border-radius:99px;background:'+x.c.tb+';color:'+x.c.tc+';font-size:13px;font-weight:700;text-align:center">'+x.tag+'</span>'+
+      '<span style="flex:1 1 300px;font-size:15.5px;font-weight:600">'+esc(x.title)+(x.n?' <span style="color:#8C4A5E">'+x.n+' '+x.unit+'</span>':'')+'</span>'+
+      '<span class="muted" style="font-size:12px">'+esc(x.src)+'</span>'+act+'</summary>'+
+      (x.list.length?'<ul style="margin:0;padding:0 16px 12px 90px;font-size:14px;line-height:1.8">'+x.list.map(function(t){ return '<li>'+esc(t)+'</li>'; }).join('')+'</ul>':'')+
+      '</details>';
+  });
+  w.innerHTML=h+'</div>';
 }
 function detailBlock(d){
 var w=d.week||{}, hd=w.detailHead||[], rows=w.detail||[];
@@ -409,7 +617,7 @@ function scaleBlock(d){
 function couponBlock(cp){
   if(!cp||!cp.rows.length) return '';
   var bad=cp.rows.filter(function(r){return r.checks.some(function(c){return !c.ok})}).length;
-  var h='<h2>🎟 本月優惠碼（貼進官網後台用） <small>只列審核通過且需要碼的活動（R08、R10）｜官網後台沒有 API，碼由人貼入（R17）</small></h2><div class="sec">';
+  var h='<h2>🎟 '+MONL()+'優惠碼（貼進官網後台用） <small>只列審核通過且需要碼的活動（R08、R10）｜官網後台沒有 API，碼由人貼入（R17）</small></h2><div class="sec">';
   h+='<div class="sub-h" style="margin-top:0">① 整串貼進後台（半形逗號、無空格，R12）</div>'+
      '<div class="paste"><code id="paste">'+esc(cp.paste||'（尚無可用的碼）')+'</code>'+
      (cp.paste?'<button class="btn-main" onclick="copyText(\'paste\',this)">複製整串</button>':'')+'</div>';
@@ -426,11 +634,52 @@ function copyText(id,btn){
   var fb=function(){var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){btn.textContent='請手動選取複製'}ta.remove()};
   if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done,fb); else fb();
 }
+function materialSuggestionCards(rows,week){
+  var headings=week.detailHead||[], detail=week.detail||[];
+  var nameAt=headings.indexOf('素材'), platformAt=headings.indexOf('平台'), roasAt=headings.indexOf('ROAS');
+  var ordered=detail.slice().sort(function(a,b){return String(b[nameAt]||'').length-String(a[nameAt]||'').length;});
+  var overall=(week.overall||[]).find(function(r){return /\bROAS\b/i.test(r.name||'');});
+  return '<h3 class="sub-h">新增素材建議 <small>R28</small></h3><div class="material-suggestions">'+rows.map(function(row){
+    var original=String(row[1]||'').trim(), advice=original, name='', platform='', evidence='';
+    var matches=ordered.filter(function(item){
+      var label=String(item[nameAt]||'');
+      if(!label||original.indexOf(label)!==0) return false;
+      return !/^[（(]/.test(original.slice(label.length))||original.indexOf(label+'（'+item[platformAt]+'）')===0||original.indexOf(label+'('+item[platformAt]+')')===0;
+    });
+    if(matches.length&&(!matches[1]||matches[0][nameAt]!==matches[1][nameAt])){
+      var match=matches[0];
+      name=match[nameAt]; platform=match[platformAt]||'';
+      var body=original.slice(name.length).replace(/^[（(][^）)]*[）)]\s*/,'').replace(/^[：:，,、\s]+/,'');
+      var split=body.match(/^(.+?ROAS\s*[\d.]+[^，,]*?)[，,]\s*(建議.+)$/i);
+      advice=(split?split[2]:body).replace(/^建議[：:\s]*/, '')||original;
+      if(split){
+        evidence=split[1];
+        if(overall&&overall.now&&/高於整體$/.test(evidence)) evidence+=' '+overall.now;
+      }else if(match[roasAt]!=null&&match[roasAt]!==''){
+        evidence='本週 ROAS '+match[roasAt];
+      }
+    }
+    return '<article class="material-suggestion">'+(name?'<h4>'+esc(name)+(platform?' · '+esc(platform):'')+'</h4>':'')+
+      '<p><b>建議</b> '+esc(advice)+'</p>'+(evidence?'<p class="muted"><b>數據依據</b> '+esc(evidence)+'</p>':'')+'</article>';
+  }).join('')+'</div>';
+}
 function section(x){
   var h='<h2>'+esc(x.title)+' <small>'+esc(x.note)+'</small></h2><div class="sec">';
   var head=null, open=false, keep=[], decideTbl=false, skip=false;
   var close=function(){ if(open){h+='</table>';open=false;} };
-  x.rows.forEach(function(r){
+  var materialEnd=-1;
+  x.rows.forEach(function(r,index){
+    if(index<materialEnd) return;
+    if(/^建議新增素材與測試方向/.test(r[0]||'')&&(x.rows[index+1]||[])[1]==='建議內容'){
+      var first=index+2, last=first;
+      while(last<x.rows.length&&/新增素材/.test(x.rows[last][0]||'')&&x.rows[last][1]) last++;
+      if(last>first){
+        materialEnd=last;
+        close(); head=null; skip=false;
+        h+=materialSuggestionCards(x.rows.slice(first,last),DATA.week||{});
+        return;
+      }
+    }
     var filled=r.filter(String).length;
     if(filled===1&&r[0]){ close(); head=null; skip=MGR&&/新投放|需觀察|本週一到今天/.test(r[0]); if(skip) return;
       h+= r[0].length<=40&&!/[。；]/.test(r[0]) ? '<div class="sub-h">'+esc(r[0])+'</div>' : '<div class="note">'+esc(r[0])+'</div>'; return; }
@@ -460,7 +709,10 @@ function openFromUrl(){
   if(!URL_ID||!DATA) return;
   var i=DATA.campaigns.map(function(x){return x.id}).indexOf(URL_ID); URL_ID=null;
   if(i<0) return;
-  var el=document.getElementById('c'+i); if(!el.classList.contains('open')) toggle(i);
+  var el=document.getElementById('c'+i);
+  if(!el) return;
+  if(MGR){ el.closest('.manager-entry').open=true; el.open=true; }
+  else if(!el.classList.contains('open')) toggle(i);
   el.scrollIntoView({behavior:'smooth',block:'start'});
 }
 function toggle(i){
@@ -487,6 +739,7 @@ function detail(c){
   // 審核＋優惠碼
   h+='<div class="box"><h3>② 主管審核</h3><div class="kv">'+row('狀態',r.status)+row('送審版本',r.version)+row('核准版本',r.approvedVersion)+row('審核人',r.reviewer)+row('意見',r.comment)+(c.dashRow&&c.dashRow['已登記規劃表']?row('已登記規劃表',c.dashRow['已登記規劃表']):'')+
      (r.link?row('核准稿','<a href="'+esc(r.link)+'">開啟</a>',true):'')+'</div>';
+  if(MGR) return h+'</div></div>';
   h+=submitBox(c);
   h+='<h3 style="margin-top:16px">③ 優惠碼</h3>';
   if(!c.approved) h+='<div class="locked">🔒 審核通過後才產碼（R08）</div>';
