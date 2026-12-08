@@ -7,91 +7,193 @@
           "interval": [
             {
               "field": "weeks",
-              "weeksInterval": 1,
-              "triggerAtDay": [1],
-              "triggerAtHour": 9,
-              "triggerAtMinute": 0
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
             }
           ]
         }
       },
-      "id": "a1f0c6b2-1111-4c1a-9a01-000000000001",
+      "id": "679a6a4b-06fc-49b3-ae32-b5c3bc2c7efa",
       "name": "每週一 9:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 0]
+      "position": [
+        -256,
+        -96
+      ]
     },
     {
       "parameters": {},
-      "id": "a1f0c6b2-1111-4c1a-9a01-000000000002",
+      "id": "2d5f531a-3283-4721-b854-395942489c88",
       "name": "手動測試",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [0, 200]
+      "position": [
+        -256,
+        96
+      ]
     },
     {
       "parameters": {
-        "httpMethod": "POST",
-        "path": "lumi-weekly",
-        "authentication": "headerAuth",
-        "responseMode": "onReceived",
-        "options": {}
-      },
-      "credentials": { "httpHeaderAuth": { "id": "LumiRemoteKey", "name": "lumi 遠端觸發金鑰" } },
-      "id": "a1f0c6b2-1111-4c1a-9a01-000000000005",
-      "name": "遠端觸發（試算表／網站）",
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
-      "position": [0, 400],
-      "webhookId": "a1f0c6b2-1111-4c1a-9a01-0000000000a5"
-    },
-    {
-      "parameters": {
-        "url": "http://host.docker.internal:8765/weekly",
+        "url": "http://127.0.0.1:8765/weekly",
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
-            { "name": "today", "value": "2026-11-27" }
+            {
+              "name": "today",
+              "value": "2026-11-27"
+            },
+            {
+              "name": "attachment",
+              "value": "1"
+            }
           ]
         },
-        "options": { "timeout": 180000 }
+        "options": {
+          "timeout": 180000
+        }
       },
-      "id": "a1f0c6b2-1111-4c1a-9a01-000000000003",
+      "id": "d7b0ead4-87a1-4f09-820d-78534ddf723d",
       "name": "產生週報（本機 Python）",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [260, 100]
+      "position": [
+        -32,
+        0
+      ]
     },
     {
       "parameters": {
-        "fromEmail": "請改成你的 Gmail",
-        "toEmail": "請改成主管信箱",
-        "subject": "=lumi 投廣週報 {{ $json.week }}",
+        "fromEmail": "replace-with-email@example.invalid",
+        "toEmail": "replace-with-email@example.invalid",
+        "subject": "=lumi 投廣週報 {{ $json.week }}｜請行銷審閱",
         "emailFormat": "text",
-        "text": "={{ $json.summary }}\n\n完整報表：{{ $json.excel }}",
-        "options": {}
+        "text": "=完整投廣週報見附件。請先到展示頁確認數據、修改調整建議，並按「採納」。審閱完成後，請將整體重點與確認後的調整建議轉傳主管。\n\n展示頁：https://script.google.com/macros/s/REPLACE_WITH_WEB_APP_DEPLOYMENT_ID/exec\n\n{{ $json.summary }}",
+        "options": {
+          "fileAttachments": "report"
+        }
       },
-      "id": "a1f0c6b2-1111-4c1a-9a01-000000000004",
-      "name": "寄給主管",
+      "id": "667d886e-a661-49ca-a667-543c1440aabe",
+      "name": "寄完整週報給行銷",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
-      "position": [520, 100]
+      "position": [
+        416,
+        0
+      ],
+      "webhookId": "bd0f4ac3-142a-4c35-a024-16487b88298f",
+      "credentials": {
+        "smtp": {
+          "id": "S6EYLAxDZNqS85dm",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const { attachment, ...report } = $input.first().json;\nif (!attachment?.base64 || !attachment.filename) throw new Error('週報 XLSX 附件缺失');\nreturn [{ json: report, binary: { report: { data: attachment.base64, fileName: attachment.filename, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' } } }];"
+      },
+      "id": "a1f0c6b2-1111-4c1a-9a01-000000000005",
+      "name": "準備完整週報附件",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"to\": \"REPLACE_WITH_LINE_USER_ID_1\", \"messages\": [{\"type\": \"text\", \"text\": \"【lumi 投廣週報｜待審閱】\\n完整 Excel 週報已寄到您的信箱。請開啟下方頁面，核對本週成效，視需要修改調整建議，再對您同意的項目按「採納」。\\n\\n開啟週報頁面\\nhttps://script.google.com/macros/s/REPLACE_WITH_WEB_APP_DEPLOYMENT_ID/exec\\n\\n審核完請在網頁按送出給主管\"}]}",
+        "options": {}
+      },
+      "id": "a1f0c6b2-1111-4c1a-9a01-000000000006",
+      "name": "LINE 提醒行銷審閱",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pW35AeLC2GIhMLb7",
+          "name": "Header Auth account"
+        }
+      }
     }
   ],
   "connections": {
     "每週一 9:00": {
-      "main": [[{ "node": "產生週報（本機 Python）", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "產生週報（本機 Python）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "手動測試": {
-      "main": [[{ "node": "產生週報（本機 Python）", "type": "main", "index": 0 }]]
-    },
-    "遠端觸發（試算表／網站）": {
-      "main": [[{ "node": "產生週報（本機 Python）", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "產生週報（本機 Python）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "產生週報（本機 Python）": {
-      "main": [[{ "node": "寄給主管", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "準備完整週報附件",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "準備完整週報附件": {
+      "main": [
+        [
+          {
+            "node": "寄完整週報給行銷",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "寄完整週報給行銷": {
+      "main": [
+        [
+          {
+            "node": "LINE 提醒行銷審閱",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "settings": { "timezone": "Asia/Taipei" },
-  "pinData": {}
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Taipei",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
 }
