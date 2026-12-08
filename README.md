@@ -13,6 +13,8 @@
 | 12 月文案素材＋短影音 | `python src/creative_gen.py copy／compose／video／audio` | `outputs/素材_2026-12/`（文案、方圖、直圖、短影音：D261202 雙享組、D261203 跨年） |
 | 11/16–11/22 投廣週報 | `python src/weekly_report.py --today 2026-11-27` | `outputs/投廣週報_2026-11-16_2026-11-22.xlsx`、主管摘要 `.md`、`平台每日明細_2026-11-16_2026-11-22.csv`（統一格式＋換算說明） |
 | （延伸）加碼後追蹤 | `python src/scale_monitor.py --today 2026-11-27` | `outputs/加碼追蹤_2026-11-27.xlsx` |
+| （加分）活動毛利檢討：實際 vs 提案預估 | `python src/margin_review.py --today 2026-11-27` | `outputs/活動毛利檢討_2026-11-27.xlsx` |
+| （加分）素材 A/B 比較 | `python src/ab_test.py --today 2026-11-27` | `outputs/素材AB比較_2026-11-27.xlsx` |
 
 **一次跑完：`python run_all.py`**（約 40 秒）
 
@@ -150,7 +152,9 @@ ecommerce-campaign-automation/
 │  ├─ coupon_report.py    優惠碼成效
 │  ├─ coupon_gen.py       優惠碼產生
 │  ├─ weekly_report.py    投廣週報
-│  └─ scale_monitor.py    加碼追蹤
+│  ├─ scale_monitor.py    加碼追蹤
+│  ├─ margin_review.py    活動毛利檢討（實際 vs 提案預估）
+│  └─ ab_test.py          素材 A/B 比較
 └─ outputs/               產出結果（只有 素材_*/ 會上傳 GitHub，其餘重跑即可）
 ```
 

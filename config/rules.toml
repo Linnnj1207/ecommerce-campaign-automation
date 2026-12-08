@@ -77,6 +77,17 @@ friend_ad_keywords = ["加好友"]
 # 品牌字的量受品牌搜尋量限制，符合加碼條件時排在最後（假設，可清空）
 low_priority_keywords = ["品牌字"]
 
+[margin_review]
+# 活動毛利檢討：單筆毛利率比預估最慘還低這麼多（0.005 = 0.5 個百分點）才算「跌破最慘」
+tolerance = 0.005
+
+[ab_test]
+# 素材 A/B 比較（假設，可調）
+lookback_days = 14     # 往回看幾天
+min_overlap_days = 3   # 兩支素材至少同時跑幾天才比
+min_clicks = 300       # 每支素材至少幾次點擊才比
+alpha = 0.05           # p 值小於這個才算「勝出」
+
 [creative]
 # 指定某檔的生圖提示詞（行銷確認過的畫面），重產時直接用這段，不用 Gemini 寫的。
 # 固定規則（不拿飲料酒杯、臉在上半部、台北、No text）程式仍會檢查補上。

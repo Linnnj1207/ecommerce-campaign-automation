@@ -11,6 +11,9 @@ outputs/*
 !outputs/優惠碼設定_*.xlsx
 !outputs/2026年優惠規劃_更新.xlsx
 !outputs/加碼追蹤_*.xlsx
+# 加分項：活動毛利檢討（實際 vs 提案預估）、素材 A/B 比較
+!outputs/活動毛利檢討_*.xlsx
+!outputs/素材AB比較_*.xlsx
 # 加旁白時的暫存檔（中途失敗會留下來）
 outputs/素材_*/_audio_tmp/
 ~$*.xlsx

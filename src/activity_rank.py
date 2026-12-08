@@ -30,6 +30,22 @@ UNTRACKABLE = ["組合價", "贈品"]
 KOC_SHARE = 0.10  # R19
 
 
+def attribute_orders(done: pd.DataFrame, promos: pd.DataFrame) -> pd.DataFrame:
+    """每筆已完成訂單歸到哪些活動，回傳（訂單編號, 編號）。done 需有「日」欄（下單日）。"""
+    hits = []
+    code_map = {r["代碼／前綴"]: r["編號"] for _, r in promos.iterrows() if r["代碼／前綴"]}
+    for _, o in done.iterrows():
+        code = str(o["優惠代碼"] or "").strip()
+        if code and code != "nan" and code in code_map:
+            hits.append((o["訂單編號"], code_map[code]))
+        for kind, col in ((AUTO_TYPES, "全館活動折抵"), (CREDIT_TYPES, "購物金折抵")):
+            if float(o[col] or 0) > 0:
+                act = promos[promos["優惠類型"].isin(kind) & (promos["開始日"] <= o["日"]) & (promos["結束日"] >= o["日"])]
+                for pid in act["編號"]:
+                    hits.append((o["訂單編號"], pid))
+    return pd.DataFrame(hits, columns=["訂單編號", "編號"]).drop_duplicates()
+
+
 def main():
     ap = argparse.ArgumentParser(description="活動類型排行（R38）")
     ap.add_argument("--start", default="2026-10-01")
@@ -48,18 +64,7 @@ def main():
     done["折抵"] = num("全館活動折抵") + num("優惠代碼折抵") + num("購物金折抵")
 
     # 每筆訂單歸到哪些活動
-    hits = []  # (訂單編號, 活動編號)
-    code_map = {r["代碼／前綴"]: r["編號"] for _, r in promos.iterrows() if r["代碼／前綴"]}
-    for _, o in done.iterrows():
-        code = str(o["優惠代碼"] or "").strip()
-        if code and code != "nan" and code in code_map:
-            hits.append((o["訂單編號"], code_map[code]))
-        for kind, col in ((AUTO_TYPES, "全館活動折抵"), (CREDIT_TYPES, "購物金折抵")):
-            if float(o[col] or 0) > 0:
-                act = promos[promos["優惠類型"].isin(kind) & (promos["開始日"] <= o["日"]) & (promos["結束日"] >= o["日"])]
-                for pid in act["編號"]:
-                    hits.append((o["訂單編號"], pid))
-    h = pd.DataFrame(hits, columns=["訂單編號", "編號"]).drop_duplicates()
+    h = attribute_orders(done, promos)
     h = h.merge(done[["訂單編號", "實付金額", "折抵", "成本"]], on="訂單編號").merge(
         promos[["編號", "優惠名稱", "優惠類型", "開始日", "結束日"]], on="編號")
     h["實付金額"] = pd.to_numeric(h["實付金額"], errors="coerce").fillna(0)
