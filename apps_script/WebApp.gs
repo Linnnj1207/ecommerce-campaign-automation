@@ -14,7 +14,23 @@ var WEB_BRANCH = 'main';
 var WEB_CACHE_SEC = 300; // GitHub 資料快取 5 分鐘；網頁上按「立即更新」會略過快取
 var WEB_DASH = '儀表板';
 
+/**
+ * 開發預覽模式：網頁還在製作中，讓組員不用登記帳號也能看到完整頁面。
+ * 開啟：Apps Script「專案設定 → 指令碼屬性」新增 LUMI_PREVIEW_MODE = on
+ *   可選 LUMI_PREVIEW_ROLE = 主管／行銷／設計（預設 主管，看到最完整的畫面）
+ * 關閉：刪掉 LUMI_PREVIEW_MODE 或改成 off，就回到依帳號登入的權限控管。
+ * 預覽模式下不檢查角色，任何拿到網址的人都能操作，正式上線前務必關閉。
+ */
+function webPreview_() {
+  var props = PropertiesService.getScriptProperties();
+  if (String(props.getProperty('LUMI_PREVIEW_MODE') || '').trim().toLowerCase() !== 'on') return '';
+  var role = String(props.getProperty('LUMI_PREVIEW_ROLE') || '').trim();
+  return ['主管', '行銷', '設計'].indexOf(role) >= 0 ? role : '主管';
+}
+
 function webRole_() {
+  var preview = webPreview_();
+  if (preview) return preview;
   var email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
   if (!email) return '';
   var props = PropertiesService.getScriptProperties();
@@ -32,6 +48,7 @@ function webRole_() {
 function requireWebRole_(allowed) {
   var role = webRole_();
   if (!role) throw new Error('目前的 Google 帳號沒有使用此系統的權限。');
+  if (webPreview_()) return role; // 預覽模式：所有操作都開放
   if (allowed && allowed.indexOf(role) === -1) throw new Error('此角色無法執行這項操作。');
   return role;
 }
@@ -203,7 +220,7 @@ square: files['方圖'] || '', story: files['直圖'] || '',
 
   if (role === '設計') {
     return {
-      role: role, month: month, ghError: gh.error || '',
+      role: role, preview: !!webPreview_(), month: month, ghError: gh.error || '',
       campaigns: campaigns.filter(function (c) { return c.approved; }).map(function (c) {
         return {
           id: c.id, name: c.name, period: c.period, platforms: c.platforms,
@@ -217,7 +234,7 @@ square: files['方圖'] || '', story: files['直圖'] || '',
   }
 
   return {
-    role: role,
+    role: role, preview: !!webPreview_(),
     updated: Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm'),
     today: Utilities.formatDate(today, 'Asia/Taipei', 'yyyy-MM-dd'),
     month: month, repo: 'https://github.com/' + WEB_REPO,

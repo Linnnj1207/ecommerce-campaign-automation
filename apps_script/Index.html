@@ -128,6 +128,7 @@
 </style>
 </head>
 <body>
+<div id="preview-bar" hidden style="background:#ffe600;color:#1a1817;font-weight:700;text-align:center;padding:6px 12px">預覽模式：不需登入、所有功能開放，僅供組員製作期間使用，正式上線前請關閉</div>
 <header>
   <div><h1>電商活動提案與投放自動化</h1><div class="sub" id="sub">讀取中…</div></div>
   <div class="hdr-r">
@@ -334,6 +335,7 @@ function managerDashboard(d,sections,summary){
 }
 function render(d){
   DATA=d; DK=[]; CP=[]; setViewBtn();
+  var pb=document.getElementById('preview-bar'); if(pb) pb.hidden=!d.preview;
   var design=d.role==='設計';
   document.body.classList.toggle('design',design);
   if(design){ renderDesign(d); return; }
