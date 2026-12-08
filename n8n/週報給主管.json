@@ -1,0 +1,71 @@
+{
+  "name": "週報給主管",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-weekly-manager",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "4940d72c-61a9-437f-ae7d-fd5ce032c193",
+      "name": "接收主管週報",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "17ece176-e318-49a0-ae13-213f59cf2d9c",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.line.me/v2/bot/message/push",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const text = $json.body?.text; if (typeof text !== \"string\" || !text.trim()) throw new Error(\"body.text must be a non-empty string\"); return JSON.stringify({to: \"REPLACE_WITH_LINE_USER_ID_1\", messages: [{type: \"text\", text}]}); })() }}",
+        "options": {}
+      },
+      "id": "3dd50862-b76f-419f-8472-23b4a7edab06",
+      "name": "推送主管 LINE",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        280,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pW35AeLC2GIhMLb7",
+          "name": "Header Auth account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "接收主管週報": {
+      "main": [
+        [
+          {
+            "node": "推送主管 LINE",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "Asia/Taipei"
+  }
+}

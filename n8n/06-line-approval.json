@@ -30,7 +30,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// ===== 設定：只要改這裡 =====\nconst cfg = {\n  sheetId: 'YOUR_SHEET_ID',            // 活動主檔試算表 ID（網址 /d/ 和 /edit 中間那串）\n  tab: '活動主檔',\n  gid: '408783708',\n  approvers: [],          // 可以按核准/退回的人（Allen 的 userId），空的時候任何人都能按（只限測試）\n  allen: '',              // 送審卡片要推給誰（Allen 的 userId）\n  marketing: '',          // 行銷的 userId\n  designer: '',           // 設計師的 userId\n  approverName: 'Allen',\n  webUrl: 'https://script.google.com/macros/s/AKfycbw6qL0Fsl-2xQnqWqxYgGEwut36M6ilquyisidjD7no5LEVSbxeSUHemaHVPbjYiCMI/exec',  // 活動網頁（通知裡的連結點開是網頁，?id= 自動展開該檔）\n};\nreturn $input.all().map(i => ({ json: { ...i.json, cfg } }));\n"
+        "jsCode": "// ===== 設定：只要改這裡 =====\nconst cfg = {\n  sheetId: '1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc',            // 活動主檔試算表 ID（網址 /d/ 和 /edit 中間那串）\n  tab: '活動主檔',\n  gid: '408783708',\n  approvers: ['REPLACE_WITH_LINE_USER_ID_1'],          // 可以按核准/退回的人（Allen 的 userId），空的時候任何人都能按（只限測試）\n  allen: 'REPLACE_WITH_LINE_USER_ID_1',              // 送審卡片要推給誰（Allen 的 userId）\n  marketing: 'REPLACE_WITH_LINE_USER_ID_2',          // 行銷的 userId\n  designer: 'REPLACE_WITH_LINE_USER_ID_3',           // 設計師的 userId\n  approverName: 'Allen',\n  webUrl: 'https://script.google.com/macros/s/REPLACE_WITH_WEB_APP_DEPLOYMENT_ID/exec',  // 活動網頁（通知裡的連結點開是網頁，?id= 自動展開該檔）\n};\nreturn $input.all().map(i => ({ json: { ...i.json, cfg } }));\n"
       },
       "id": "e56ead08-730f-40b7-bde7-702202e93ae9",
       "name": "設定",
@@ -167,7 +167,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// 找到活動那一列、比對送審版本、準備回寫內容與通知\nconst cfg = $('設定').first().json.cfg;\nconst ev = $('依事件分流').item.json;\nconst rows = $json.values || [];\nconst h = rows.findIndex(r => (r || []).some(c => String(c).trim() === '活動編號'));\nconst head = (rows[h] || []).map(x => String(x).trim());\nconst col = n => head.indexOf(n);\nconst letter = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };\nconst now = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');\nconst reply = text => ({ url: 'https://api.line.me/v2/bot/message/reply', body: { replyToken: ev.replyToken, messages: [{ type: 'text', text }] } });\nconst push = (to, text) => to ? [{ url: 'https://api.line.me/v2/bot/message/push', body: { to, messages: [{ type: 'text', text }] } }] : [];\n\nconst need = ['活動編號', '送審版本', '審核狀態', 'LINE 審核人', '核准版本', '審核意見'];\nconst missing = h < 0 ? need : need.filter(n => col(n) < 0);\nif (missing.length) return { json: { write: false, msgs: [reply(`活動主檔缺少欄位：${missing.join('、')}`)] } };\n\nconst r = rows.findIndex((row, i) => i > h && String((row || [])[col('活動編號')] || '').trim() === ev.proposal);\nif (r < 0) return { json: { write: false, msgs: [reply(`找不到活動 ${ev.proposal}`)] } };\nconst row = rows[r];\nconst get = n => col(n) >= 0 ? String(row[col(n)] ?? '').trim() : '';\nconst curVer = get('送審版本');\nif (ev.version && curVer !== ev.version) {\n  return { json: { write: false, msgs: [reply(`${ev.proposal} 已經更新到 ${curVer}，這張卡片是 ${ev.version}，沒有更新狀態。請看最新版本的卡片。`)] } };\n}\nif (get('審核狀態') !== '待審') {\n  return { json: { write: false, msgs: [reply(`${ev.proposal} ${curVer} 目前是「${get('審核狀態') || '空白'}」，不是待審，沒有更新。`)] } };\n}\nconst approve = ev.action === 'approve';\nconst status = approve ? '審核通過' : '退回';\nconst label = approve ? '核准' : ev.action === 'revise' ? '要修改' : '退回';\nconst set = { '審核狀態': status, 'LINE 審核人': cfg.approverName, '審核意見': `${label}（LINE ${now}）` };\nif (approve) set['核准版本'] = curVer;\nconst sheetRow = r + 1;\nconst data = Object.entries(set).map(([k, v]) => ({ range: `${cfg.tab}!${letter(col(k))}${sheetRow}`, values: [[v]] }));\nconst name = get('活動名稱') || ev.proposal;\nconst dates = [row[2], row[3]].filter(Boolean).join(' ~ ');\nconst link = `${cfg.webUrl}?id=${encodeURIComponent(ev.proposal)}`;\nconst summary = [`活動名稱：${name}`, dates && `日期：${dates}`, get('對象') && `對象：${get('對象')}`,\n  get('優惠內容') && `優惠：${get('優惠內容')}`, get('投放平台') && `平台：${get('投放平台')}`, `活動網頁：${link}`].filter(Boolean).join('\\n');\nconst msgs = [\n  reply(`已記錄：${ev.proposal} ${curVer}「${name}」→ ${label}`),\n  ...push(cfg.marketing, `【審核結果】${ev.proposal} ${curVer}「${name}」\\n${label}（${status}）｜${cfg.approverName}｜${now}\\n${link}`),\n  ...(approve ? push(cfg.designer, `【最新版提案】${ev.proposal} ${curVer}\\n${summary}`) : []),\n];\nreturn { json: { write: true, batch: { valueInputOption: 'USER_ENTERED', data }, msgs } };\n",
+        "jsCode": "// 找到活動那一列、比對送審版本、準備回寫內容與通知\nconst cfg = $('設定').first().json.cfg;\nconst ev = $('依事件分流').item.json;\nconst rows = $json.values || [];\nconst h = rows.findIndex(r => (r || []).some(c => String(c).trim() === '活動編號'));\nconst head = (rows[h] || []).map(x => String(x).trim());\nconst col = n => head.indexOf(n);\nconst letter = i => { let s = ''; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };\nconst now = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');\nconst reply = text => ({ url: 'https://api.line.me/v2/bot/message/reply', body: { replyToken: ev.replyToken, messages: [{ type: 'text', text }] } });\nconst push = (to, text) => to ? [{ url: 'https://api.line.me/v2/bot/message/push', body: { to, messages: [{ type: 'text', text }] } }] : [];\n\nconst need = ['活動編號', '送審版本', '審核狀態', 'LINE 審核人', '核准版本', '審核意見'];\nconst missing = h < 0 ? need : need.filter(n => col(n) < 0);\nif (missing.length) return { json: { write: false, msgs: [reply(`活動主檔缺少欄位：${missing.join('、')}`)] } };\n\nconst r = rows.findIndex((row, i) => i > h && String((row || [])[col('活動編號')] || '').trim() === ev.proposal);\nif (r < 0) return { json: { write: false, msgs: [reply(`找不到活動 ${ev.proposal}`)] } };\nconst row = rows[r];\nconst get = n => col(n) >= 0 ? String(row[col(n)] ?? '').trim() : '';\nconst curVer = get('送審版本');\nif (ev.version && curVer !== ev.version) {\n  return { json: { write: false, msgs: [reply(`${ev.proposal} 已經更新到 ${curVer}，這張卡片是 ${ev.version}，沒有更新狀態。請看最新版本的卡片。`)] } };\n}\nif (get('審核狀態') !== '待審') {\n  return { json: { write: false, msgs: [reply(`${ev.proposal} ${curVer} 目前是「${get('審核狀態') || '空白'}」，不是待審，沒有更新。`)] } };\n}\nconst approve = ev.action === 'approve';\nconst status = approve ? '審核通過' : '退回';\nconst label = approve ? '核准' : ev.action === 'revise' ? '要修改' : '退回';\nconst set = { '審核狀態': status, 'LINE 審核人': cfg.approverName, '審核意見': `${label}（LINE ${now}）` };\nif (approve) set['核准版本'] = curVer;\nconst sheetRow = r + 1;\nconst data = Object.entries(set).map(([k, v]) => ({ range: `${cfg.tab}!${letter(col(k))}${sheetRow}`, values: [[v]] }));\nconst name = get('活動名稱') || ev.proposal;\nconst dates = [row[2], row[3]].filter(Boolean).join(' ~ ');\nconst link = `${cfg.webUrl}?id=${encodeURIComponent(ev.proposal)}`;\nconst summary = [`活動名稱：${name}`, dates && `日期：${dates}`, get('對象') && `對象：${get('對象')}`,\n  get('優惠內容') && `優惠：${get('優惠內容')}`, get('投放平台') && `平台：${get('投放平台')}`, `活動網頁：${link}`].filter(Boolean).join('\\n');\nconst msgs = [\n  reply(`已記錄：${ev.proposal} ${curVer}「${name}」→ ${label}`),\n  ...push(cfg.marketing, `【審核結果】${ev.proposal} ${curVer}「${name}」\\n${label}（${status}）｜${cfg.approverName}｜${now}\\n${link}`),\n  ...(approve ? push(cfg.designer, `【最新版提案】${ev.proposal} ${curVer}\\n${summary}`) : []),\n];\nreturn { json: { write: true, production: approve ? { proposal: ev.proposal, version: curVer } : null, batch: { valueInputOption: 'USER_ENTERED', data }, msgs } };\n",
         "mode": "runOnceForEachItem"
       },
       "id": "bb57f5ed-d380-47b3-87ce-2b7cc9a8d062",
@@ -276,7 +276,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// 把「待審」的活動做成有按鈕的卡片，推給 Allen\nconst cfg = $('設定').first().json.cfg;\nconst rows = $json.values || [];\nconst h = rows.findIndex(r => (r || []).some(c => String(c).trim() === '活動編號'));\nconst head = (rows[h] || []).map(x => String(x).trim());\nconst col = n => head.indexOf(n);\nconst out = [];\nrows.forEach((row, i) => {\n  if (h < 0 || i <= h || !row) return;\n  const get = n => col(n) >= 0 ? String(row[col(n)] ?? '').trim() : '';\n  if (get('審核狀態') !== '待審' || !get('活動編號')) return;\n  const p = get('活動編號'), v = get('送審版本');\n  const dates = [row[2], row[3]].filter(Boolean).join(' ~ ');\n  const lines = [dates && `日期：${dates}`, get('對象') && `對象：${get('對象')}`, get('優惠內容') && `優惠：${get('優惠內容')}`,\n    get('投放平台') && `平台：${get('投放平台')}`, row[7] && `最慘毛利：${row[7]}`]\n    .filter(Boolean).map(text => ({ type: 'text', text, wrap: true, size: 'sm' }));\n  const btn = (label, a, style) => ({ type: 'button', style, height: 'sm',\n    action: { type: 'postback', label, data: `a=${a}&p=${encodeURIComponent(p)}&v=${encodeURIComponent(v)}`, displayText: `${label} ${p} ${v}` } });\n  const link = `${cfg.webUrl}?id=${encodeURIComponent(p)}`;\n  out.push({ json: { url: 'https://api.line.me/v2/bot/message/push', body: { to: cfg.allen, messages: [{\n    type: 'flex', altText: `待審提案 ${p} ${v}：${get('活動名稱')}`,\n    contents: { type: 'bubble',\n      body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [\n        { type: 'text', text: `待審 ${p} ${v}`, size: 'xs', color: '#888888' },\n        { type: 'text', text: get('活動名稱') || p, weight: 'bold', size: 'lg', wrap: true },\n        ...lines,\n        { type: 'button', style: 'link', height: 'sm', action: { type: 'uri', label: '打開活動網頁', uri: link } },\n      ] },\n      footer: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [\n        btn('核准', 'approve', 'primary'), btn('要修改', 'revise', 'secondary'), btn('退回', 'reject', 'secondary') ] } } }] } } });\n});\nif (!out.length) return [{ json: { skip: true } }];\nreturn out;\n"
+        "jsCode": "// 把「待審」的活動做成有按鈕的卡片，推給 Allen\nconst cfg = $('設定').first().json.cfg;\nconst rows = $json.values || [];\nconst h = rows.findIndex(r => (r || []).some(c => String(c).trim() === '活動編號'));\nconst head = (rows[h] || []).map(x => String(x).trim());\nconst col = n => head.indexOf(n);\nconst out = [];\nrows.forEach((row, i) => {\n  if (h < 0 || i <= h || !row) return;\n  const get = n => col(n) >= 0 ? String(row[col(n)] ?? '').trim() : '';\n  if (get('審核狀態') !== '待審' || !get('活動編號')) return;\n  const p = get('活動編號'), v = get('送審版本');\n  const dates = [row[2], row[3]].filter(Boolean).join(' ~ ');\n  const lines = [dates && `日期：${dates}`, get('對象') && `對象：${get('對象')}`, get('優惠內容') && `優惠：${get('優惠內容')}`,\n    get('投放平台') && `平台：${get('投放平台')}`, row[7] && `最慘毛利：${row[7]}`]\n    .filter(Boolean).map(text => ({ type: 'text', text, wrap: true, size: 'sm' }));\n  const btn = (label, a, style) => ({ type: 'button', style, height: 'sm',\n    action: { type: 'postback', label, data: `a=${a}&p=${encodeURIComponent(p)}&v=${encodeURIComponent(v)}`, displayText: `${label} ${p} ${v}` } });\n  const link = `${cfg.webUrl}?id=${encodeURIComponent(p)}&role=manager`;\n  out.push({ json: { url: 'https://api.line.me/v2/bot/message/push', body: { to: cfg.allen, messages: [{\n    type: 'flex', altText: `待審提案 ${p} ${v}：${get('活動名稱')}`,\n    contents: { type: 'bubble',\n      body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [\n        { type: 'text', text: `待審 ${p} ${v}`, size: 'xs', color: '#888888' },\n        { type: 'text', text: get('活動名稱') || p, weight: 'bold', size: 'lg', wrap: true },\n        ...lines,\n        { type: 'button', style: 'link', height: 'sm', action: { type: 'uri', label: '打開活動網頁', uri: link } },\n      ] },\n      footer: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [\n        btn('核准', 'approve', 'primary'), btn('要修改', 'revise', 'secondary'), btn('退回', 'reject', 'secondary') ] } } }] } } });\n});\nif (!out.length) return [{ json: { skip: true } }];\nreturn out;\n"
       },
       "id": "4b5c89f8-2379-4a4e-8d8d-4d8fe281d575",
       "name": "做成審核卡片",
@@ -361,6 +361,165 @@
         -40,
         -360
       ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d363e29c-1e56-415f-ae91-4b2df99d2ac3",
+              "leftValue": "={{ Boolean($('比對並準備回寫').item.json.production) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "02392c17-f990-4679-8e7e-6e8c016ec864",
+      "name": "核准才產優惠碼與素材？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1790,
+        490
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const p = $('比對並準備回寫').item.json.production; return 'http://127.0.0.1:8791/jobs/coupon-gen?proposal=' + encodeURIComponent(p.proposal) + '&version=' + encodeURIComponent(p.version); })() }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "id": "7885275e-c03e-41b9-b44c-fe7bfedbc754",
+      "name": "產核准優惠碼",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2040,
+        490
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi ?祆?撌乩?甈?"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const p = $('比對並準備回寫').item.json.production; return 'http://127.0.0.1:8791/jobs/creative-copy?proposal=' + encodeURIComponent(p.proposal) + '&version=' + encodeURIComponent(p.version); })() }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "id": "d077b80a-e627-44a7-b1c9-d0ca8f7872ff",
+      "name": "產核准文案與腳本",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2280,
+        490
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi ?祆?撌乩?甈?"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const p = $('比對並準備回寫').item.json.production; return 'http://127.0.0.1:8791/jobs/creative-compose?proposal=' + encodeURIComponent(p.proposal) + '&version=' + encodeURIComponent(p.version); })() }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "id": "5ad2b284-6c70-46de-b59b-aef3ecde7bf3",
+      "name": "產核准方圖直圖",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2520,
+        490
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi ?祆?撌乩?甈?"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const p = $('比對並準備回寫').item.json.production; return 'http://127.0.0.1:8791/jobs/creative-video?proposal=' + encodeURIComponent(p.proposal) + '&version=' + encodeURIComponent(p.version); })() }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "id": "d661439e-fc69-4adf-86ac-9f80dcfb884b",
+      "name": "產核准短影音",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2760,
+        490
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi ?祆?撌乩?甈?"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const p = $('比對並準備回寫').item.json.production; return 'http://127.0.0.1:8791/jobs/publish-approved-outputs?proposal=' + encodeURIComponent(p.proposal) + '&version=' + encodeURIComponent(p.version); })() }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "id": "6b56ced5-6e55-4600-8182-6317c99c687a",
+      "name": "同步核准產出至 GitHub",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3000,
+        490
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi ?祆?撌乩?甈?"
+        }
+      }
     }
   ],
   "connections": {
@@ -480,6 +639,11 @@
             "node": "展開通知",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "核准才產優惠碼與素材？",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
@@ -527,10 +691,67 @@
           }
         ]
       ]
+    },
+    "核准才產優惠碼與素材？": {
+      "main": [
+        [
+          {
+            "node": "產核准優惠碼",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "產核准優惠碼": {
+      "main": [
+        [
+          {
+            "node": "產核准文案與腳本",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "產核准文案與腳本": {
+      "main": [
+        [
+          {
+            "node": "產核准方圖直圖",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "產核准方圖直圖": {
+      "main": [
+        [
+          {
+            "node": "產核准短影音",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "產核准短影音": {
+      "main": [
+        [
+          {
+            "node": "同步核准產出至 GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
     "executionOrder": "v1",
-    "timezone": "Asia/Taipei"
+    "timezone": "Asia/Taipei",
+    "executionTimeout": 2700
   }
 }
