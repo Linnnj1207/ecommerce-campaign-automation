@@ -684,7 +684,7 @@ function abBlock(d){
   var t=(d.bonus||{}).ab;
   if(!t||!t.rows.length) return h+'<div class="muted">尚未產生。由 Python（ab_test.py）計算，產出 outputs/素材AB比較_'+esc((d.bonus||{}).date||d.today)+'.xlsx 推上 GitHub 後顯示在這裡。</div></div>';
   var hd=t.head, g=function(r,k){var i=hd.indexOf(k);return i<0?'':r[i]};
-  var per=g(t.rows[0],'資料期間'); if(per) h+='<div class="note" style="margin-top:0">資料期間：'+esc(per)+'</div>';
+  var per=g(t.rows[0],'資料期間'); if(per) h+='<div class="note" style="margin-top:0">資料期間：'+esc(per)+'（整段投放期間，跟投廣週報的週期分開算）</div>';
   var money=function(v){return /^-?\d+(\.\d+)?$/.test(v)?'$'+num(v):(v||'—')};
   h+='<table><tr><th>平台｜廣告活動</th><th>結果</th><th>勝出素材</th><th>對手</th><th>差距</th><th>說明</th></tr>';
   t.rows.forEach(function(r){
@@ -704,7 +704,7 @@ function abBlock(d){
     a.rows.forEach(function(r){ h+='<tr>'+ak.map(function(k){var v=r[a.head.indexOf(k)]||''; if(/花費|^CPA$/.test(k)) v=v===''||v==='nan'?'—':money(String(Math.round(Number(v)))); return '<td>'+esc(v)+'</td>'}).join('')+'</tr>'; });
     h+='</table></details>';
   }
-  return h+'<div class="note">「勝出」＝兩支 CPA 若其實一樣，購買數會照花費比例分；差到純靠運氣不太可能（p &lt; 0.05）才算勝出，否則標「再觀察」。加好友廣告看好友數，不比 CPA（R35）。</div></div>';
+  return h+'<div class="note">「勝出」＝兩支 CPA 若其實一樣，購買數會照花費比例分；差到純靠運氣不太可能（p &lt; 0.05）才算勝出，否則標「再觀察」。加好友廣告看好友數，不比 CPA（R35）。本區只當素材參考，預算調整以投廣週報建議為準（R32）。</div></div>';
 }
 function scaleBlock(d){
   var h='<h2>📈 加碼追蹤 <small>R32 加碼後至少觀察 48 小時｜R33 加碼後連續兩天 CPA 高於整體平均 → 回原預算</small></h2><div class="sec">';
