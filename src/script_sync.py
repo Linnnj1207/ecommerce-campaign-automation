@@ -56,13 +56,33 @@ def sync_script_from_sheet(pid: str, name: str, path: Path, version: str = "") -
     if not found or not found["scenes"]:
         return False
     cell = lambda s: str(s or "").replace("|", "／").replace("\n", " ").strip()
-    lines = [f"# {pid} {name}｜短影音腳本\n",
-             "狀態：已確認\n",
-             f"\n> 由活動網頁「{SCRIPT_TAB}」同步（行銷確認時間 {found['time']}）。要修改請到活動網頁改，這份檔案會被覆蓋。\n",
-             "\n| 秒數 | 畫面 | 旁白 | 字幕 |\n| --- | --- | --- | --- |\n"]
-    for s in found["scenes"]:
-        lines.append("| " + " | ".join(cell(s.get(k)) for k in ("sec", "scene", "voice", "caption")) + " |\n")
-    text = "".join(lines)
+    rows = ["| " + " | ".join(cell(s.get(k)) for k in ("sec", "scene", "voice", "caption")) + " |\n" for s in found["scenes"]]
+    note = f"> 分鏡由活動網頁「{SCRIPT_TAB}」同步（行銷確認時間 {found['time']}），要修改請到活動網頁改。\n"
+    if path.exists():
+        # 只換「狀態」與分鏡表格的資料列，其他段落（規格、主標、影片生成提示詞）原樣保留
+        old = path.read_text(encoding="utf-8").splitlines(True)
+        out, placed, in_table = [], False, False
+        for line in old:
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            is_row = line.lstrip().startswith("|") and len(cells) == 4 and cells[0] not in ("秒數", "---") and not set(cells[0]) <= set("-: ")
+            if line.startswith("狀態："):
+                out.append("狀態：已確認\n")
+            elif line.startswith("> 分鏡由活動網頁"):
+                continue
+            elif is_row:
+                if not placed:
+                    out.extend(rows)
+                    placed = True
+            else:
+                out.append(line)
+        if not placed:
+            out += ["\n| 秒數 | 畫面 | 旁白 | 字幕 |\n| --- | --- | --- | --- |\n"] + rows
+        i = next((k for k, l in enumerate(out) if l.startswith("狀態：")), 0)
+        out.insert(i + 1, "\n" + note)
+        text = "".join(out).replace("\n\n\n", "\n\n")
+    else:
+        text = "".join([f"# {pid} {name}｜短影音腳本\n", "狀態：已確認\n", "\n" + note,
+                        "\n| 秒數 | 畫面 | 旁白 | 字幕 |\n| --- | --- | --- | --- |\n"] + rows)
     if path.exists() and path.read_text(encoding="utf-8") == text:
         return False
     path.write_text(text, encoding="utf-8")
