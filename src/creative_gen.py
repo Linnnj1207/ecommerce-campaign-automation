@@ -495,6 +495,8 @@ def run_video(args, approved, folder):
         raise SystemExit(f"找不到審核通過的提案 {args.id}")
     for r in targets.to_dict("records"):
         pid, script = r["提案編號"], folder / f"腳本_{r['提案編號']}.md"
+        from script_sync import sync_script_from_sheet
+        sync_script_from_sheet(pid, str(r.get("活動名稱", "")), script, str(r.get("核准版本") or ""))
         if not script.exists():
             print(f"  {pid}：沒有短影音腳本（未投短影音平台），略過")
             continue
