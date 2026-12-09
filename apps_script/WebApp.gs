@@ -28,9 +28,9 @@ function webPreview_() {
   return ['主管', '行銷', '設計'].indexOf(role) >= 0 ? role : '主管';
 }
 
-function webRole_() {
+function webRole_(ignorePreview) {
   var preview = webPreview_();
-  if (preview) return preview;
+  if (preview && !ignorePreview) return preview;
   var email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
   switch (email) {
     case 'linnnj.pan@gmail.com': return '主管';
@@ -136,6 +136,7 @@ if (typeof syncPlanFromGithub_ === 'function') { try { syncPlanFromGithub_(true)
   var today = webToday_(ss);
   var master = webReadMaster_(ss);
   var month = webMonth_(master);
+  var couponMonth = webCouponMonth_(new Date(), PropertiesService.getScriptProperties().getProperty('LUMI_COUPON_MONTH'));
   // R05：素材綁定活動主檔的核准版本
 var verMap = {};
 master.forEach(function (r) { var v = String(r['核准版本'] || '').trim().toLowerCase(); if (v) verMap[String(r['活動編號'])] = v; });
@@ -168,6 +169,7 @@ var gh = webGithub_(month, noCache, verMap);
       id: id,
       name: r['活動名稱'] || '',
       period: webMD_(start) + '–' + webMD_(end),
+      startMonth: start ? Utilities.formatDate(start, 'Asia/Taipei', 'yyyy-MM') : '',
       endDate: end ? Utilities.formatDate(end, Session.getScriptTimeZone(), 'yyyy-MM-dd') : '',
       audience: r['對象'] || '',
       offer: r['優惠內容'] || '',
@@ -240,8 +242,8 @@ square: files['方圖'] || '', story: files['直圖'] || '',
     decisions: webReadDecisions_(ss),
 weekSend: webReadWeekSend_(ss),
     greenMargin: webGreenMargin_(ss),
-    coupons: webCoupons_(ss, campaigns, month, noCache),
-    couponPlan: role === '行銷' ? webReadTable_(ss, '優惠規劃（參考）') : null,
+    coupons: webCoupons_(ss, campaigns.filter(function (c) { return c.startMonth === couponMonth; }), couponMonth, noCache),
+    couponPlan: (webPreview_() || webRole_(true) === '行銷') ? (webReadTable_(ss, '優惠規劃（參考）') || { head: [], rows: [] }) : null,
     scale: webReadScale_(ss),
     rankType: webReadTable_(ss, '活動類型排行'),
     rankAct: webReadTable_(ss, '活動排行'),
@@ -505,7 +507,7 @@ webCouponRuleChecks_(checks, c, sets ? sets[code] : null, sets, month, green);
     rows.push({ id: c.id, name: c.name, period: c.period, code: code, expire: c.coupon.expire, perCode: c.coupon.perCode,
                 perMember: c.coupon.perMember, stack: c.coupon.stack, checks: checks, info: info });
   });
-  return { paste: codes.join(','), rows: rows };
+  return { month: month, paste: codes.join(','), rows: rows };
 }
 
 /* ---------------- 優惠碼：次數規則與可否併用依據（A-5，R15、R16） ---------------- */
@@ -975,6 +977,11 @@ function webReadWeek_(ss) {
     }
   }
   return res;
+}
+
+function webCouponMonth_(now, override) {
+  var month = String(override || '').trim();
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : Utilities.formatDate(now, 'Asia/Taipei', 'yyyy-MM');
 }
 
 function webMonth_(master) {
