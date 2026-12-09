@@ -28,9 +28,9 @@ function webPreview_() {
   return ['主管', '行銷', '設計'].indexOf(role) >= 0 ? role : '主管';
 }
 
-function webRole_() {
+function webRole_(ignorePreview) {
   var preview = webPreview_();
-  if (preview) return preview;
+  if (preview && !ignorePreview) return preview;
   var email = String(Session.getActiveUser().getEmail() || '').trim().toLowerCase();
   switch (email) {
     case 'linnnj.pan@gmail.com': return '主管';
@@ -136,6 +136,7 @@ if (typeof syncPlanFromGithub_ === 'function') { try { syncPlanFromGithub_(true)
   var today = webToday_(ss);
   var master = webReadMaster_(ss);
   var month = webMonth_(master);
+  var couponMonth = webCouponMonth_(new Date(), PropertiesService.getScriptProperties().getProperty('LUMI_COUPON_MONTH'));
   // R05：素材綁定活動主檔的核准版本
 var verMap = {};
 master.forEach(function (r) { var v = String(r['核准版本'] || '').trim().toLowerCase(); if (v) verMap[String(r['活動編號'])] = v; });
@@ -168,6 +169,7 @@ var gh = webGithub_(month, noCache, verMap);
       id: id,
       name: r['活動名稱'] || '',
       period: webMD_(start) + '–' + webMD_(end),
+      startMonth: start ? Utilities.formatDate(start, 'Asia/Taipei', 'yyyy-MM') : '',
       endDate: end ? Utilities.formatDate(end, Session.getScriptTimeZone(), 'yyyy-MM-dd') : '',
       audience: r['對象'] || '',
       offer: r['優惠內容'] || '',
@@ -240,8 +242,8 @@ square: files['方圖'] || '', story: files['直圖'] || '',
     decisions: webReadDecisions_(ss),
 weekSend: webReadWeekSend_(ss),
     greenMargin: webGreenMargin_(ss),
-    coupons: webCoupons_(ss, campaigns, month, noCache),
-    couponPlan: role === '行銷' ? webReadTable_(ss, '優惠規劃（參考）') : null,
+    coupons: webCoupons_(ss, campaigns.filter(function (c) { return c.startMonth === couponMonth; }), couponMonth, noCache),
+    couponPlan: (webPreview_() || webRole_(true) === '行銷') ? (webReadTable_(ss, '優惠規劃（參考）') || { head: [], rows: [] }) : null,
     scale: webReadScale_(ss),
     rankType: webReadTable_(ss, '活動類型排行'),
     rankAct: webReadTable_(ss, '活動排行'),
@@ -505,7 +507,7 @@ webCouponRuleChecks_(checks, c, sets ? sets[code] : null, sets, month, green);
     rows.push({ id: c.id, name: c.name, period: c.period, code: code, expire: c.coupon.expire, perCode: c.coupon.perCode,
                 perMember: c.coupon.perMember, stack: c.coupon.stack, checks: checks, info: info });
   });
-  return { paste: codes.join(','), rows: rows };
+  return { month: month, paste: codes.join(','), rows: rows };
 }
 
 /* ---------------- 優惠碼：次數規則與可否併用依據（A-5，R15、R16） ---------------- */
@@ -977,6 +979,11 @@ function webReadWeek_(ss) {
   return res;
 }
 
+function webCouponMonth_(now, override) {
+  var month = String(override || '').trim();
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : Utilities.formatDate(now, 'Asia/Taipei', 'yyyy-MM');
+}
+
 function webMonth_(master) {
   for (var i = 0; i < master.length; i++) {
     var d = webDate_(master[i]['開始日']);
@@ -1140,4 +1147,42 @@ function webDays_(a, b) { return Math.round((b - a) / 86400000); }
 function webText_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd HH:mm').replace(' 00:00', '');
   return v === null || v === undefined ? '' : String(v);
+}
+
+
+/* ---------------- 設計確認素材（R25）：網頁按鈕寫回活動主檔，n8n lumi 07 接著用 LINE 通知行銷選發佈時間 ---------------- */
+var WEB_MATERIAL_STATES = { '設計已確認': ['設計'] };
+
+function webSetMaterialStatus(id, status) {
+  var allowed = WEB_MATERIAL_STATES[status];
+  if (!allowed) throw new Error('不支援的素材狀態：' + status);
+  requireWebRole_(allowed);
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(10000)) throw new Error('有人正在更新活動主檔，請稍後再試');
+  try {
+    var ss = SpreadsheetApp.getActive();
+    var sh = ss.getSheetByName('活動主檔');
+    var v = sh.getDataRange().getDisplayValues();
+    var h = -1;
+    for (var i = 0; i < Math.min(v.length, 20); i++) {
+      if (v[i].some(function (c) { return String(c).trim() === '活動編號'; })) { h = i; break; }
+    }
+    if (h < 0) throw new Error('活動主檔找不到「活動編號」標題列');
+    var head = v[h].map(function (c) { return String(c).trim(); });
+    var col = function (n) {
+      var j = head.indexOf(n);
+      if (j < 0) throw new Error('活動主檔缺少欄位：' + n);
+      return j + 1;
+    };
+    var r = -1;
+    for (var k = h + 1; k < v.length; k++) if (String(v[k][col('活動編號') - 1]).trim() === id) { r = k; break; }
+    if (r < 0) throw new Error('活動主檔找不到 ' + id);
+    if (String(v[r][col('審核狀態') - 1]).trim() !== '審核通過') throw new Error(id + ' 還沒審核通過，不能確認素材（R08）');
+    sh.getRange(r + 1, col('素材狀態')).setValue(status);
+    if (status === '設計已確認') sh.getRange(r + 1, col('製作放行')).setValue('可交付');
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return webGetData(false, false);
 }

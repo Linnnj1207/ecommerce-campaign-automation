@@ -621,7 +621,8 @@ csv.slice(1).forEach(function (r) { var c = String(r[oc] || '').trim(); if (c) u
 var pm = of.match(/(\d{4})(\d{2})(\d{2})-(\d{4})(\d{2})(\d{2})/);
 var period = pm ? Number(pm[2]) + '/' + Number(pm[3]) + '–' + Number(pm[5]) + '/' + Number(pm[6]) : '';
 var day = function (v) { return typeof v === 'number' ? fmtDate_(new Date((v - 25569) * 86400000)) : String(v || ''); };
-var out = [need.concat(['訂單使用次數', '統計期間'])];
+var extra = ['對象', '優惠內容']; // 選填欄位：給網頁「優惠查詢」顯示，規劃檔沒有這欄就留空
+var out = [need.concat(['訂單使用次數', '統計期間'], extra)];
 t.slice(1).forEach(function (r) {
 var o = {};
 head.forEach(function (h, j) { o[h] = r[j]; });
@@ -630,6 +631,7 @@ var row = need.map(function (n) { return /^(開始日|結束日)$/.test(n) ? day
 var code = String(o['代碼／前綴'] || '').trim(), isCode = o['需優惠碼'] === '是' && code;
 row.push(isCode ? (used[code] || 0) : '');
 row.push(isCode ? period : '');
+extra.forEach(function (n) { row.push(o[n] === undefined || o[n] === null ? '' : o[n]); });
 out.push(row);
 });
 var p = ss.getSheetByName(PLAN) || ss.insertSheet(PLAN);
