@@ -170,10 +170,21 @@ def run_approval_job(path, params, image_request=None):
                 writer.writeheader()
                 writer.writerow(selected)
             args[args.index("--proposals") + 1] = str(scoped)
+        if path == "/jobs/coupon-gen":
+            job_result = Path(temp) / "coupons.json"
+            args += ["--job-result", str(job_result)]
         result = subprocess.run(
             [sys.executable, *args, "--master", str(snapshot)], cwd=ROOT, timeout=480,
             check=False,
         )
+        if result.returncode == 0 and path == "/jobs/coupon-gen":
+            data = json.loads(job_result.read_text(encoding="utf-8"))
+            coupon = next((row for row in data["codes"] if row["提案"] == proposal), None)
+            skipped = next((row for row in data["skipped"] if row["提案"] == proposal), None)
+            return 200, {
+                "job": path, "proposal": proposal, "version": version,
+                "coupon": coupon, "coupon_skip_reason": skipped["原因"] if skipped else "",
+            }
     if result.returncode:
         return 500, {"error": "job_failed", "job": path, "exit_code": result.returncode}
     payload = {"job": path, "proposal": proposal, "version": version}
