@@ -1148,3 +1148,41 @@ function webText_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd HH:mm').replace(' 00:00', '');
   return v === null || v === undefined ? '' : String(v);
 }
+
+
+/* ---------------- 設計確認素材（R25）：網頁按鈕寫回活動主檔，n8n lumi 07 接著用 LINE 通知行銷選發佈時間 ---------------- */
+var WEB_MATERIAL_STATES = { '設計已確認': ['設計'] };
+
+function webSetMaterialStatus(id, status) {
+  var allowed = WEB_MATERIAL_STATES[status];
+  if (!allowed) throw new Error('不支援的素材狀態：' + status);
+  requireWebRole_(allowed);
+  var lock = LockService.getDocumentLock();
+  if (!lock.tryLock(10000)) throw new Error('有人正在更新活動主檔，請稍後再試');
+  try {
+    var ss = SpreadsheetApp.getActive();
+    var sh = ss.getSheetByName('活動主檔');
+    var v = sh.getDataRange().getDisplayValues();
+    var h = -1;
+    for (var i = 0; i < Math.min(v.length, 20); i++) {
+      if (v[i].some(function (c) { return String(c).trim() === '活動編號'; })) { h = i; break; }
+    }
+    if (h < 0) throw new Error('活動主檔找不到「活動編號」標題列');
+    var head = v[h].map(function (c) { return String(c).trim(); });
+    var col = function (n) {
+      var j = head.indexOf(n);
+      if (j < 0) throw new Error('活動主檔缺少欄位：' + n);
+      return j + 1;
+    };
+    var r = -1;
+    for (var k = h + 1; k < v.length; k++) if (String(v[k][col('活動編號') - 1]).trim() === id) { r = k; break; }
+    if (r < 0) throw new Error('活動主檔找不到 ' + id);
+    if (String(v[r][col('審核狀態') - 1]).trim() !== '審核通過') throw new Error(id + ' 還沒審核通過，不能確認素材（R08）');
+    sh.getRange(r + 1, col('素材狀態')).setValue(status);
+    if (status === '設計已確認') sh.getRange(r + 1, col('製作放行')).setValue('可交付');
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+  return webGetData(false, false);
+}

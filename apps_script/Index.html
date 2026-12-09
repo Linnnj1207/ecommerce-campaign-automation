@@ -130,8 +130,13 @@
 .cl-filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
 .cl-filters select,.cl-filters input{height:40px;border:1px solid var(--line);border-radius:8px;padding:0 12px;font:inherit;background:#fff;color:var(--ink)}
 .cl-filters select{min-width:110px}.cl-filters input{flex:1;min-width:180px}
-.cl-count{font-size:13px;color:var(--mute);margin:0 0 6px}
-.cl-row{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.1fr) minmax(0,1.7fr) minmax(0,1.2fr) 72px;gap:10px;align-items:center;padding:9px 8px;border-top:1px solid var(--line);font-size:14px}
+.cl-count{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin:0 0 8px}
+.cl-label{margin-right:4px}
+.cl-chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 12px;font:inherit;font-size:12.5px;color:var(--ink);cursor:pointer}
+.cl-chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.cl-group{font-size:12.5px;font-weight:600;color:var(--brand);padding:12px 8px 4px;border-top:1px solid var(--line)}
+.cl-group[hidden]{display:none}
+.cl-row{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.1fr) minmax(0,1.7fr) minmax(0,1.2fr) 124px;gap:10px;align-items:center;padding:9px 8px;border-top:1px solid var(--line);font-size:14px}
 .cl-head{font-size:12.5px;color:var(--mute);border-top:none;padding-top:4px}
 .cl-item>summary{list-style:none;cursor:pointer}.cl-item>summary::-webkit-details-marker{display:none}
 .cl-item>summary .cl-name::before{content:'›';display:inline-block;width:14px;color:var(--mute);transition:transform .15s}
@@ -144,7 +149,7 @@
 .cl-kv{display:flex;flex-direction:column;gap:2px;min-width:92px}
 .cl-k{font-size:12px;color:var(--mute)}.cl-v{font-size:14px;color:var(--ink)}
 .cl-line{flex-basis:100%;margin:0;font-size:13px}.cl-line:empty{display:none}
-.cl-note{color:var(--brand);font-weight:500}.cl-warn{color:var(--bad);font-weight:500}
+.cl-note{color:var(--bad);font-weight:500}.cl-warn{color:var(--bad);font-weight:500}
 .cl-empty{margin:10px 8px}
 .cl-more[hidden],.cl-item[hidden]{display:none}
 .cl-more{display:block;margin:10px auto 0;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 14px;font:inherit;font-size:13px;color:var(--ink);cursor:pointer}
@@ -710,7 +715,7 @@ function abBlock(d){
   var t=(d.bonus||{}).ab;
   if(!t||!t.rows.length) return h+'<div class="muted">尚未產生。由 Python（ab_test.py）計算，產出 outputs/素材AB比較_'+esc((d.bonus||{}).date||d.today)+'.xlsx 推上 GitHub 後顯示在這裡。</div></div>';
   var hd=t.head, g=function(r,k){var i=hd.indexOf(k);return i<0?'':r[i]};
-  var per=g(t.rows[0],'資料期間'); if(per) h+='<div class="note" style="margin-top:0">資料期間：'+esc(per)+'</div>';
+  var per=g(t.rows[0],'資料期間'); if(per) h+='<div class="note" style="margin-top:0">資料期間：'+esc(per)+'（整段投放期間，跟投廣週報的週期分開算）</div>';
   var money=function(v){return /^-?\d+(\.\d+)?$/.test(v)?'$'+num(v):(v||'—')};
   h+='<table><tr><th>平台｜廣告活動</th><th>結果</th><th>勝出素材</th><th>對手</th><th>差距</th><th>說明</th></tr>';
   t.rows.forEach(function(r){
@@ -730,7 +735,7 @@ function abBlock(d){
     a.rows.forEach(function(r){ h+='<tr>'+ak.map(function(k){var v=r[a.head.indexOf(k)]||''; if(/花費|^CPA$/.test(k)) v=v===''||v==='nan'?'—':money(String(Math.round(Number(v)))); return '<td>'+esc(v)+'</td>'}).join('')+'</tr>'; });
     h+='</table></details>';
   }
-  return h+'<div class="note">「勝出」＝兩支 CPA 若其實一樣，購買數會照花費比例分；差到純靠運氣不太可能（p &lt; 0.05）才算勝出，否則標「再觀察」。加好友廣告看好友數，不比 CPA（R35）。</div></div>';
+  return h+'<div class="note">「勝出」＝兩支 CPA 若其實一樣，購買數會照花費比例分；差到純靠運氣不太可能（p &lt; 0.05）才算勝出，否則標「再觀察」。加好友廣告看好友數，不比 CPA（R35）。本區只當素材參考，預算調整以投廣週報建議為準（R32）。</div></div>';
 }
 function scaleBlock(d){
   var h='<h2>📈 加碼追蹤 <small>R32 加碼後至少觀察 48 小時｜R33 加碼後連續兩天 CPA 高於整體平均 → 回原預算</small></h2><div class="sec">';
@@ -793,6 +798,22 @@ function couponLookup(plan, currentMonth, defaultMonth, today){
     if(rej) st=['已退回','bad']; else if(t&&e&&e<t) st=['已結束','lock']; else if(t&&s&&s>t) st=['未開始','idle']; else st=['進行中','ok'];
     return {r:r,f:f,l:l,rej:rej,st:st,s:s,e:e};
   });
+  var rank={ok:0,idle:1,lock:2,bad:3}; // 依狀態排序：進行中→未開始→已結束→已退回；同狀態依有效日期（開始日、結束日）
+  list=list.map(function(x,i){x.i=i;return x;}).sort(function(a,b){var cmp=function(x,y){return x<y?-1:x>y?1:0;}; return (rank[a.st[1]]-rank[b.st[1]])||cmp(a.s||'9999',b.s||'9999')||cmp(a.e||'9999',b.e||'9999')||(a.i-b.i);});
+  function dd(a,b){return Math.round((Date.UTC(+b.slice(0,4),+b.slice(5,7)-1,+b.slice(8,10))-Date.UTC(+a.slice(0,4),+a.slice(5,7)-1,+a.slice(8,10)))/864e5);}
+  function stLabel(x){ // 狀態旁顯示剩幾天（以「今天」計算）
+    if(t&&x.st[1]==='ok'&&x.e){var d=dd(t,x.e); return '進行中・'+(d<=0?'今天結束':'剩 '+d+' 天');}
+    if(t&&x.st[1]==='idle'&&x.s) return '未開始・'+dd(t,x.s)+' 天後';
+    return x.st[0];
+  }
+  function grouped(){ // 依狀態分組，每組前加小標題
+    var names={ok:'進行中',idle:'未開始',lock:'已結束',bad:'已退回'}, last='', h='';
+    list.forEach(function(x){
+      if(x.st[1]!==last){ last=x.st[1]; h+='<div class="cl-group" data-group="'+last+'">'+names[last]+' <span data-gcount></span></div>'; }
+      h+=row(x);
+    });
+    return h;
+  }
   function times(x){return /^\d+$/.test(x)?x+' 次':(x||'—');}
   function row(x){
     var r=x.r, code=v(r,C.code), needCode=Boolean(code&&v(r,C.need)!=='否'), content=v(r,C.content)||v(r,C.type), det=[];
@@ -801,10 +822,10 @@ function couponLookup(plan, currentMonth, defaultMonth, today){
     if(needCode){det.push(['每碼可用',times(v(r,C.perCode))]); det.push(['每會員限用',times(v(r,C.perMember))]);}
     var sk=v(r,C.stack); if(sk) det.push(['自動折扣併用',sk==='可'?'可以':sk==='不可'?'不可以':sk]);
     if(needCode&&v(r,C.uses)!=='') det.push(['訂單使用',v(r,C.uses)+' 次'+(v(r,C.period)?'（'+v(r,C.period)+'）':'')]);
-    return '<details class="cl-item" data-first="'+(x.f===null?'':x.f)+'" data-last="'+(x.l===null?'':x.l)+'" data-s="'+x.s+'" data-e="'+x.e+'" data-rej="'+(x.rej?'1':'')+'" data-search="'+
+    return '<details class="cl-item" data-first="'+(x.f===null?'':x.f)+'" data-last="'+(x.l===null?'':x.l)+'" data-s="'+x.s+'" data-e="'+x.e+'" data-rej="'+(x.rej?'1':'')+'" data-st="'+x.st[1]+'" data-code="'+(needCode&&!x.rej?'1':'')+'" data-search="'+
       esc([v(r,C.name),v(r,C.id),code,content].join(' ').toLowerCase())+'"><summary class="cl-row"><span class="cl-name">'+esc(v(r,C.name)||v(r,C.id))+'</span><span>'+
       esc(md(x.s)+(x.e&&x.e!==x.s?'–'+md(x.e):''))+'</span><span>'+esc(content||'—')+'</span><span class="'+(needCode?'cl-code':'cl-free')+'">'+esc(needCode?code:'免碼')+
-      '</span><span><i class="cl-pill cl-'+x.st[1]+'">'+x.st[0]+'</i></span></summary><div class="cl-detail">'+
+      '</span><span><i class="cl-pill cl-'+x.st[1]+'">'+esc(stLabel(x))+'</i></span></summary><div class="cl-detail">'+
       det.map(function(d){return '<div class="cl-kv"><span class="cl-k">'+esc(d[0])+'</span><span class="cl-v">'+esc(d[1])+'</span></div>';}).join('')+
       (x.rej?'<p class="cl-line cl-warn">⚠ 主管'+esc(v(r,C.approval))+'，此優惠不可使用</p>':'')+
       '<p class="cl-line cl-note" data-note></p></div></details>';
@@ -816,9 +837,9 @@ function couponLookup(plan, currentMonth, defaultMonth, today){
     '<select id="coupon-month" aria-label="月份" onchange="COUPON_SHOW_ALL=false;filterCouponLookup()">'+monthOptions+'</select>'+
     '<select id="coupon-year" aria-label="年份" onchange="COUPON_SHOW_ALL=false;filterCouponLookup()"><option value="">不限年份</option>'+yearOptions+'</select>'+
     '<input id="coupon-query" type="search" placeholder="活動名稱、優惠碼或編號" aria-label="搜尋優惠" oninput="COUPON_SHOW_ALL=false;filterCouponLookup()"></div>'+
-    '<div class="sub-h">② 點一列看詳細設定</div><p id="coupon-count" class="cl-count"></p>'+
+    '<div class="sub-h">② 點一列看詳細設定</div><div id="coupon-count" class="cl-count"></div>'+
     '<div class="cl-row cl-head"><span>活動</span><span>有效日期</span><span>優惠內容</span><span>代碼</span><span>狀態</span></div>'+
-    '<div id="coupon-plan">'+list.map(row).join('')+'</div>'+
+    '<div id="coupon-plan">'+grouped()+'</div>'+
     '<p id="coupon-empty" class="muted cl-empty" hidden>找不到符合的優惠。</p>'+
     '<button id="coupon-more" class="cl-more" type="button" hidden onclick="COUPON_SHOW_ALL=true;filterCouponLookup()"></button></div>';
 }
@@ -827,9 +848,9 @@ function couponMonthNote(s,e,year,month){
   if(!s||!e||!year||!month) return '';
   var mm=('0'+month).slice(-2), last=new Date(Number(year),Number(month),0).getDate();
   var a=year+'-'+mm+'-01', b=year+'-'+mm+'-'+('0'+last).slice(-2);
-  if(e<a||s>b||(s<=a&&e>=b)) return '';
+  if(e<a||s>b) return ''; if(!((s<a&&e<b)||(s>a&&e>b))) return ''; // 只在跨月且本月只涵蓋部分日期時提醒
   var f=s>a?s:a, to=e<b?e:b, md=function(x){return Number(x.slice(5,7))+'/'+Number(x.slice(8,10));};
-  return month+' 月只適用 '+md(f)+(f!==to?'–'+md(to):'');
+  return '⚠ '+month+' 月只適用 '+md(f)+(f!==to?'–'+md(to):'');
 }
 function couponPeriodMatches(first,last,year,month){
   if(!year&&!month) return true;
@@ -844,21 +865,40 @@ function couponPeriodMatches(first,last,year,month){
   var offset=(Number(month)-1-first%12+12)%12;
   return first+offset<=last;
 }
+var COUPON_CHIP='all';
 function filterCouponLookup(){
   var q=document.getElementById('coupon-query'); if(!q) return;
   var query=q.value.trim().toLowerCase(), month=document.getElementById('coupon-month').value, year=document.getElementById('coupon-year').value;
-  var match=[], codes=0;
+  var base=[];
   document.querySelectorAll('#coupon-plan details').forEach(function(item){
     var ok=item.dataset.search.includes(query)&&couponPeriodMatches(item.dataset.first,item.dataset.last,year,month);
     if(ok&&month&&!query&&item.dataset.rej) ok=false;
     item.hidden=true;
-    if(ok){match.push(item); if(item.querySelector('.cl-code')&&!item.dataset.rej) codes++;}
+    if(ok) base.push(item);
     var note=item.querySelector('[data-note]'); if(note) note.textContent=couponMonthNote(item.dataset.s,item.dataset.e,year,month);
   });
-  var limit=(query||COUPON_SHOW_ALL)?match.length:COUPON_LIMIT;
+  var cnt={all:base.length,ok:0,idle:0,lock:0,bad:0,code:0};
+  base.forEach(function(i){ cnt[i.dataset.st]=(cnt[i.dataset.st]||0)+1; if(i.dataset.code) cnt.code++; });
+  if(COUPON_CHIP!=='all'&&!cnt[COUPON_CHIP]) COUPON_CHIP='all';
+  var match=base.filter(function(i){ return COUPON_CHIP==='all'||(COUPON_CHIP==='code'?i.dataset.code:i.dataset.st===COUPON_CHIP); });
+  var limit=(query||COUPON_SHOW_ALL||COUPON_CHIP!=='all')?match.length:COUPON_LIMIT;
   match.forEach(function(item,i){item.hidden=i>=limit;});
-  var label=(year?year+' 年':'不限年份')+(month?' '+month+' 月':'・不限月份');
-  document.getElementById('coupon-count').textContent=label+' · '+(query?'符合「'+q.value.trim()+'」':'共')+' '+match.length+' 筆'+(codes?'（'+codes+' 筆需碼）':'');
+  document.querySelectorAll('#coupon-plan .cl-group').forEach(function(g){
+    var st=g.dataset.group, vis=0, tot=0;
+    match.forEach(function(i){ if(i.dataset.st===st){ tot++; if(!i.hidden) vis++; } });
+    g.hidden=vis===0; g.querySelector('[data-gcount]').textContent='（'+tot+'）';
+  });
+  var box=document.getElementById('coupon-count'); box.textContent='';
+  var lab=document.createElement('span'); lab.className='cl-label';
+  lab.textContent=(year?year+' 年':'不限年份')+(month?' '+month+' 月':'・不限月份')+(query?' · 符合「'+q.value.trim()+'」':'');
+  box.appendChild(lab);
+  [['all','全部'],['ok','進行中'],['idle','未開始'],['lock','已結束'],['bad','已退回'],['code','需碼']].forEach(function(c){
+    if(c[0]!=='all'&&!cnt[c[0]]) return;
+    var b=document.createElement('button'); b.type='button'; b.className='cl-chip'+(COUPON_CHIP===c[0]?' on':'');
+    b.textContent=c[1]+' '+cnt[c[0]];
+    b.onclick=function(){ COUPON_CHIP=c[0]; COUPON_SHOW_ALL=false; filterCouponLookup(); };
+    box.appendChild(b);
+  });
   document.getElementById('coupon-empty').hidden=match.length!==0;
   var more=document.getElementById('coupon-more'); more.hidden=match.length<=limit; more.textContent='顯示其餘 '+(match.length-limit)+' 筆';
 }
@@ -1034,6 +1074,7 @@ function creativeBlock(c){
        (cr.needVideo?(cr.video?'<figure><video src="'+esc(cr.video)+'" controls preload="metadata" playsinline></video>短影音（9:16）'+verTag(c,videoKey(c))+'</figure>':'<figure class="muted">○ 短影音未產出</figure>'):'')+
        '</div>';
     if(DATA.role==='設計') h+=designImageControls(c);
+    if(DATA.role==='設計'||DATA.preview) h+=designConfirmControl(c);
     if(cr.ver&&cr.ver.cur) h+='<div class="note">素材檔名帶著核准版本，網頁會比對活動主檔的「核准版本」，一致才顯示「✔ 最新版」（R05），避免設計拿到舊版。</div>';
 if(cr.needVideo&&cr.script) h+='<div id="scr-'+c.id+'">'+scriptView(c)+'</div>';
     if(cr.copy.length){
@@ -1043,6 +1084,22 @@ if(cr.needVideo&&cr.script) h+='<div id="scr-'+c.id+'">'+scriptView(c)+'</div>';
   }
   h+='</div>';
   return h;
+}
+function designConfirmControl(c){
+  var st=c.creative.status||'', done=st==='設計已確認';
+  return '<div style="margin:10px 0;padding:10px 13px;border:1px solid var(--line,#ddd);border-radius:8px"><b>設計確認素材</b> '+
+    '<span class="badge '+(done?'ok':'warn')+'">素材狀態：'+esc(st||'—')+'</span> '+
+    (done?'<span class="muted" style="font-size:12px">已通知行銷選擇發佈時間</span>':
+      '<button class="btn-s ok" onclick="designConfirm(\''+c.id+'\')">✔ 素材檢查完成（設計已確認）</button>')+
+    ' <span id="dcm-'+c.id+'" class="muted" style="font-size:12px"></span></div>';
+}
+function designConfirm(id){
+  var m=document.getElementById('dcm-'+id);
+  if(!confirm('確認 '+id+' 的素材都檢查完成？按下後會通知行銷選擇發佈時間。')) return;
+  m.style.color=''; m.textContent='更新中…';
+  google.script.run.withSuccessHandler(function(d){ reopen(d,id); })
+    .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; })
+    .webSetMaterialStatus(id,'設計已確認');
 }
 function designImageControls(c){
   var hasVersion=/^v[0-9]+$/.test(c.review.approvedVersion);
