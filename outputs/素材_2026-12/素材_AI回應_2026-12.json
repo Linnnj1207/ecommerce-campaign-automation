@@ -180,6 +180,62 @@
       "方圖提示詞": "Using the same woman from the reference image, she is sitting happily at a sunny vanity table, displaying two unbranded cosmetic bottles side-by-side. Mint green (#A8DADC) and warm white (#F1FAEE) color theme, soft natural daylight. The bottom 40% of the image is simple, clean, and empty. No text, no letters, no logos.",
       "直圖提示詞": "Using the same woman from the reference image, vertical 9:16 aspect ratio. She is touching her hydrated cheek softly near a bright bathroom window, with natural sunlight casting a fresh glow. Mint green and warm white aesthetic. Bottom 35% of the frame is clean empty space. No text, no letters, no logos.",
       "短影音腳本": null
+    },
+    {
+      "提案編號": "D261299",
+      "文案": [
+        {
+          "平台": "社群",
+          "項目": "貼文",
+          "內容": "【跨年迎新煥顏限時折】迎接新年精彩時刻！lumi 限時跨年優惠來襲，單筆滿 $2,000 折 $200！結帳輸入 lumi測試 即享滿額折抵。無論是囤貨保養品或預約歲末美容課程，讓清透耀眼的美肌陪伴你歡慶跨年！活動自 2026/12/26 至 12/31 止。\n#lumi #跨年迎新煥顏限時折 #跨年優惠 #滿額現折 #lumi測試"
+        },
+        {
+          "平台": "短影音",
+          "項目": "影片說明",
+          "內容": "跨年迎新煥顏限時折！滿 $2,000 折 $200，結帳輸入 lumi測試 享優惠！12/26-12/31止。 #lumi #lumi測試"
+        },
+        {
+          "平台": "通訊軟體",
+          "項目": "推播訊息",
+          "內容": "【lumi】跨年迎新煥顏限時折！滿$2,000折$200，結帳輸入 lumi測試 立即享優惠，一起美美跨年！"
+        }
+      ],
+      "模特參考圖提示詞": "A half-body portrait of a cheerful 27-year-old East Asian woman with a radiant, bright smile. She has center-parted wavy long hair and clear glowy makeup with party glitter accents. Wearing a chic black spaghetti strap mini dress. Background features a night city skyline with shimmering party lights and floating golden bokeh dust. High contrast, nocturnal blue and metallic gold tones. No text, no letters, no logos.",
+      "方圖提示詞": "Using the same woman from the reference image, she is holding an unbranded sleek glass skincare bottle against a night city backdrop with sparkling gold bokeh lights. Deep night sky blue (#0B132B) and festive gold (#FFD700) color scheme. Center focus layout. The bottom 40% of the image is left minimal and clutter-free. No text, no letters, no logos.",
+      "直圖提示詞": "Using the same woman from the reference image, vertical 9:16 aspect ratio. She is posing excitedly in her black strap dress under shimmering celebration party lights and golden sparkles. Deep blue background with glittering bokeh. Bottom 35% is clear and clean space. No text, no letters, no logos.",
+      "短影音腳本": {
+        "總秒數": 15,
+        "分鏡": [
+          {
+            "秒數": "0–3",
+            "畫面": "模特身穿黑禮服在派對燈光下隨音樂雀躍倒數，笑容燦爛。",
+            "旁白": "準備好耀眼迎接新年了嗎？",
+            "字幕": "跨年精彩倒數！",
+            "影片提示詞": "Using the same woman from the reference image, vertical 9:16, laughing and dancing happily at a party with gold bokeh lighting, no text, no letters, no logos."
+          },
+          {
+            "秒數": "3–7",
+            "畫面": "特寫模特精緻清透妝容與水潤肌膚，手拿無標示精華液瓶。",
+            "旁白": "讓美肌陪伴你歡慶跨年精彩時刻！",
+            "字幕": "美肌閃耀登場",
+            "影片提示詞": "Using the same woman from the reference image, vertical 9:16, close up showing glowing skin and glittering makeup while holding an unbranded skincare bottle, night blue and gold background, no text, no letters, no logos."
+          },
+          {
+            "秒數": "7–11",
+            "畫面": "模特對鏡頭眨眼並做開心慶祝手勢。",
+            "旁白": "限時跨年優惠，滿額立刻享折抵！",
+            "字幕": "滿額即折 陪伴跨年",
+            "影片提示詞": "Using the same woman from the reference image, vertical 9:16, winking playful expression at camera, gold confetti effect, no text, no letters, no logos."
+          },
+          {
+            "秒數": "11–15",
+            "畫面": "模特展示歡慶姿態，畫面下半部預留空間呈現優惠與優惠碼。",
+            "旁白": "滿 $2,000 折 $200，結帳輸入 lumi測試！",
+            "字幕": "滿 $2,000 折 $200\n結帳輸入 lumi測試",
+            "影片提示詞": "Using the same woman from the reference image, vertical 9:16, celebratory pose with hands up, gold lights glowing around her, empty space at the bottom 35%, no text, no letters, no logos."
+          }
+        ]
+      }
     }
   ]
 }
