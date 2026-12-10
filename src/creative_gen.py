@@ -663,15 +663,27 @@ def run_video(args, approved, folder):
             sub = None if last else subtitle_layer(s["字幕"], r)  # 成品直圖已含優惠、碼、日期
             clip = None if last else find_image(src, r, f"分鏡{i + 1}", ("mp4", "mov", "webm"))
             if clip:  # 有 AI 影片片段（Flow／Veo 生成）就用片段，人物真的會動
-                frames, meta = [], None
+                # 只留這一幕用得到的那幾秒，而且先存原始小畫面、用到時才放大：
+                # 原本整段片段都先放大成 1080×1920 存著，3 段片段要吃 4～5 GB 記憶體，
+                # 較慢的電腦會記憶體不足而失敗（lumi 06「產核准短影音」job_failed）。
                 reader = imageio_ffmpeg.read_frames(str(clip))
                 meta = next(reader)
-                for raw in reader:
-                    frames.append(cover(Image.frombytes("RGB", meta["size"], raw), (VIDEO_W, VIDEO_H)))
+                fps = meta["fps"]
                 length = s["end"] - s["start"]
-                dur = len(frames) / meta["fps"]
+                dur = int((meta.get("duration") or 0) * fps) / fps  # 與逐格數出的長度一致
                 off = offsets.get(i + 1, max(0.0, (dur - length) / 2))  # 預設取片段中段
-                bases.append(("clip", (frames, meta["fps"], off), sub, s))
+                first = max(int(off * fps) - 1, 0)
+                stop = int((off + length + FADE) * fps) + 2
+                frames = []
+                for n, raw in enumerate(reader):
+                    if n >= stop:
+                        break
+                    if n >= first:
+                        frames.append(raw)
+                reader.close()
+                if not frames:
+                    raise SystemExit(f"{clip.name} 讀不到第 {off:g} 秒之後的畫面，請用 --clip-start 調整")
+                bases.append(("clip", (frames, fps, off, first, meta["size"]), sub, s))
                 used_clips.append(f"分鏡{i + 1} 用 {clip.name} 的 {off:g}–{off + length:g} 秒")
             else:
                 img = Image.open(final) if last else to_portrait(Image.open(pool[i % len(pool)]))
@@ -688,8 +700,9 @@ def run_video(args, approved, folder):
         def frame_of(i, sec):
             kind, data, sub, s = bases[i]
             if kind == "clip":
-                frames, fps, off = data
-                f = frames[min(max(int((off + sec - s["start"]) * fps), 0), len(frames) - 1)]
+                frames, fps, off, first, size = data
+                k = min(max(int((off + sec - s["start"]) * fps) - first, 0), len(frames) - 1)
+                f = cover(Image.frombytes("RGB", size, frames[k]), (VIDEO_W, VIDEO_H))
             else:
                 t = (sec - s["start"]) / max(s["end"] - s["start"], 0.1)
                 f = kenburns(data, min(max(t, 0), 1), zoom_in=i % 2 == 0)
