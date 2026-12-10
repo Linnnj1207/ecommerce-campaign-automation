@@ -436,7 +436,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2280,
+        3160,
         490
       ],
       "credentials": {
@@ -461,7 +461,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2520,
+        3400,
         490
       ],
       "credentials": {
@@ -486,7 +486,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2760,
+        3640,
         490
       ],
       "credentials": {
@@ -511,13 +511,109 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        3000,
+        3880,
         490
       ],
       "credentials": {
         "httpHeaderAuth": {
           "id": "LumiLocalJobAuth",
           "name": "lumi ?祆?撌乩?甈?"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bed979b1-4b8d-4ac7-abd9-5fe21c8c506c",
+              "leftValue": "={{ Boolean($json.coupon) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "997d5782-6b79-4acd-be33-d215f5001a35",
+      "name": "有正式優惠碼？",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2260,
+        490
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('設定').first().json.cfg.sheetId }}/values/{{ encodeURIComponent($('設定').first().json.cfg.tab + '!A1:ZZ') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {}
+      },
+      "id": "261190b8-66ff-429e-91f7-d17ac7b452be",
+      "name": "重讀活動主檔（優惠碼）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2480,
+        490
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const result = $('產核准優惠碼').item.json;\nconst approved = $('比對並準備回寫').item.json.production;\nif (result.proposal !== approved.proposal || result.version !== approved.version || result.coupon?.['提案'] !== approved.proposal) {\n  throw new Error('產碼結果與核准活動或版本不一致');\n}\nconst cfg = $('設定').first().json.cfg;\nconst rows = $json.values || [];\nconst h = rows.findIndex(row => row.some(cell => String(cell).trim() === '活動編號'));\nconst head = (rows[h] || []).map(cell => String(cell).trim());\nconst col = name => head.indexOf(name);\nconst required = ['活動編號', '審核狀態', '核准版本', '優惠碼', '每碼限用', '每會員限用', '可否併用'];\nconst missing = required.filter(name => col(name) < 0);\nif (missing.length) throw new Error('活動主檔缺少欄位：' + missing.join('、'));\nconst matches = rows.map((row, i) => i > h && String(row[col('活動編號')] ?? '').trim() === result.proposal ? i : -1).filter(i => i >= 0);\nif (matches.length !== 1) throw new Error('活動主檔找不到唯一的活動：' + result.proposal);\nconst i = matches[0];\nconst row = rows[i];\nif (String(row[col('審核狀態')] ?? '').trim() !== '審核通過' ||\n    String(row[col('核准版本')] ?? '').trim().toLowerCase() !== result.version) {\n  throw new Error('活動審核狀態或核准版本已變更，優惠碼未回寫');\n}\nlet expiryCol = col('到期時間');\nif (expiryCol < 0) expiryCol = col('到期日');\nif (expiryCol < 0 && col('優惠碼') + 1 < head.length && !head[col('優惠碼') + 1]) expiryCol = col('優惠碼') + 1;\nif (expiryCol < 0) throw new Error('活動主檔找不到優惠碼到期欄位');\nconst cells = [\n  [col('優惠碼'), '優惠碼'], [expiryCol, '到期'],\n  [col('每碼限用'), '每碼可用次數'], [col('每會員限用'), '每會員限用次數'],\n  [col('可否併用'), '可否與自動折扣併用'],\n];\nconst letter = index => {\n  let label = '';\n  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {\n    label = String.fromCharCode(65 + (n - 1) % 26) + label;\n  }\n  return label;\n};\nconst data = cells.map(([column, field]) => {\n  const value = result.coupon[field];\n  if (value == null || String(value).trim() === '') throw new Error('產碼結果缺少：' + field);\n  return { range: `'${cfg.tab.replace(/'/g, \"''\")}'!${letter(column)}${i + 1}`, values: [[String(value)]] };\n});\nreturn { json: { batch: { valueInputOption: 'RAW', data } } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "6030782f-1c85-4b8a-965f-7a446f2a8904",
+      "name": "核對版本及準備優惠碼回寫",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2700,
+        490
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('設定').first().json.cfg.sheetId }}/values:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.batch) }}",
+        "options": {}
+      },
+      "id": "970a1c0c-1744-4778-951f-657d670abd28",
+      "name": "回寫優惠碼設定",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2920,
+        490
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
         }
       }
     }
@@ -708,7 +804,7 @@
       "main": [
         [
           {
-            "node": "產核准文案與腳本",
+            "node": "有正式優惠碼？",
             "type": "main",
             "index": 0
           }
@@ -742,6 +838,57 @@
         [
           {
             "node": "同步核准產出至 GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "有正式優惠碼？": {
+      "main": [
+        [
+          {
+            "node": "重讀活動主檔（優惠碼）",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "產核准文案與腳本",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "重讀活動主檔（優惠碼）": {
+      "main": [
+        [
+          {
+            "node": "核對版本及準備優惠碼回寫",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "核對版本及準備優惠碼回寫": {
+      "main": [
+        [
+          {
+            "node": "回寫優惠碼設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "回寫優惠碼設定": {
+      "main": [
+        [
+          {
+            "node": "產核准文案與腳本",
             "type": "main",
             "index": 0
           }

@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from pathlib import Path
 
@@ -36,6 +37,7 @@ def main():
     ap.add_argument("--proposals", default="data/提案_2026-12_AI草稿.csv",
                     help="提案 CSV（預設與 run_all.py、creative_gen.py 相同，用系統產出的 AI 草稿）")
     ap.add_argument("--master", help="活動主檔匯出的 xlsx／csv（沒連 Google 試算表時用；預設讀 LUMI_SHEET_ID）")
+    ap.add_argument("--job-result", type=Path, help="本次產碼結果 JSON（給 n8n 使用）")
     args = ap.parse_args()
 
     rules = load_config("rules.toml")
@@ -152,6 +154,12 @@ def main():
         "主標": approved["主標"], "副標": approved["副標"], "審核狀態": "審核通過", "備註": "系統登記",
     })
     pd.concat([promos, new_rows], ignore_index=True).to_excel(OUT / "2026年優惠規劃_更新.xlsx", index=False)
+
+    if args.job_result:
+        args.job_result.write_text(
+            json.dumps({"codes": codes, "skipped": skipped}, ensure_ascii=False),
+            encoding="utf-8",
+        )
 
     print(f"\n=== {month} 優惠碼 ===")
     print("貼進官網後台：", txt.read_text(encoding="utf-8") or "（無）")
