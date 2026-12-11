@@ -7,10 +7,7 @@
           "interval": [
             {
               "field": "months",
-              "monthsInterval": 1,
-              "triggerAtDayOfMonth": 1,
-              "triggerAtHour": 9,
-              "triggerAtMinute": 0
+              "triggerAtHour": 9
             }
           ]
         }
@@ -19,7 +16,10 @@
       "name": "每月 1 日 9:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 0]
+      "position": [
+        0,
+        0
+      ]
     },
     {
       "parameters": {},
@@ -27,45 +27,40 @@
       "name": "手動測試",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [0, 200]
+      "position": [
+        0,
+        208
+      ]
     },
     {
       "parameters": {
-        "httpMethod": "POST",
-        "path": "lumi-coupon",
-        "authentication": "headerAuth",
-        "responseMode": "onReceived",
-        "options": {}
-      },
-      "credentials": { "httpHeaderAuth": { "id": "LumiRemoteKey", "name": "lumi 遠端觸發金鑰" } },
-      "id": "b2e1d7c3-2222-4d2b-8b02-000000000005",
-      "name": "遠端觸發（試算表／網站）",
-      "type": "n8n-nodes-base.webhook",
-      "typeVersion": 2,
-      "position": [0, 400],
-      "webhookId": "b2e1d7c3-2222-4d2b-8b02-0000000000a5"
-    },
-    {
-      "parameters": {
-        "url": "http://host.docker.internal:8765/coupon",
+        "url": "http://127.0.0.1:8765/coupon",
         "sendQuery": true,
         "queryParameters": {
           "parameters": [
-            { "name": "month", "value": "={{ $now.minus({ months: 1 }).toFormat('yyyy-MM') }}" }
+            {
+              "name": "month",
+              "value": "={{ $now.minus({ months: 1 }).toFormat('yyyy-MM') }}"
+            }
           ]
         },
-        "options": { "timeout": 180000 }
+        "options": {
+          "timeout": 180000
+        }
       },
       "id": "b2e1d7c3-2222-4d2b-8b02-000000000003",
       "name": "算上個月碼成效（本機 Python）",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [260, 100]
+      "position": [
+        256,
+        96
+      ]
     },
     {
       "parameters": {
-        "fromEmail": "請改成你的 Gmail",
-        "toEmail": "請改成行銷或主管信箱",
+        "fromEmail": "replace-with-sender@example.invalid",
+        "toEmail": "replace-with-recipient@example.invalid",
         "subject": "={{ $json.issues > 0 ? '⚠ ' : '' }}lumi 優惠碼成效 {{ $json.month }}（異常 {{ $json.issues }} 筆）",
         "emailFormat": "text",
         "text": "={{ $json.zero_use.length ? '請先處理：' + $json.zero_use.join('、') + ' 整個月零使用，確認碼是否已貼進官網後台\\n\\n' : '' }}{{ $json.summary }}\n\n完整報表：{{ $json.excel }}",
@@ -75,23 +70,94 @@
       "name": "寄出月報與異常",
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
-      "position": [520, 100]
+      "position": [
+        528,
+        96
+      ],
+      "webhookId": "62921e14-851c-4055-b630-5a6f0e966810",
+      "credentials": {
+        "smtp": {
+          "id": "S6EYLAxDZNqS85dm",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-coupon",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      },
+      "id": "b2e1d7c3-2222-4d2b-8b02-000000000005",
+      "name": "遠端觸發（試算表／網站）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        400
+      ],
+      "webhookId": "b2e1d7c3-2222-4d2b-8b02-0000000000a5"
     }
   ],
   "connections": {
     "每月 1 日 9:00": {
-      "main": [[{ "node": "算上個月碼成效（本機 Python）", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "算上個月碼成效（本機 Python）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "手動測試": {
-      "main": [[{ "node": "算上個月碼成效（本機 Python）", "type": "main", "index": 0 }]]
-    },
-    "遠端觸發（試算表／網站）": {
-      "main": [[{ "node": "算上個月碼成效（本機 Python）", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "算上個月碼成效（本機 Python）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "算上個月碼成效（本機 Python）": {
-      "main": [[{ "node": "寄出月報與異常", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "寄出月報與異常",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "遠端觸發（試算表／網站）": {
+      "main": [
+        [
+          {
+            "node": "算上個月碼成效（本機 Python）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
-  "settings": { "timezone": "Asia/Taipei" },
-  "pinData": {}
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Taipei"
+  },
+  "id": "LumiLocalMonth01"
 }

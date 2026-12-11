@@ -10,7 +10,9 @@
 | `03-ads-report.json` | lumi 03 | 產出 11/16–11/22 投放週報 |
 | `04-replay.json` | lumi 04 | 用案例的示範審核資料重跑提案、產碼、素材及報表 |
 | `05-google-master-read.json` | lumi 05 | 讀取 Google 活動主檔的活動編號與名稱 |
-| `06-line-approval.json` | lumi 06 | LINE 主管審核：送審卡片、核准／要修改／退回按鈕、回寫活動主檔、通知行銷與設計師（R05、R08、R09） |
+| `06-line-approval.json` | lumi 06 | LINE 主管審核：送審卡片、核准／要修改／退回按鈕、回寫活動主檔、通知行銷與設計師（R05、R08、R09）；核准後自動產優惠碼、文案腳本、方圖直圖、短影音，同步 GitHub，回寫優惠碼設定並登記到「優惠規劃（參考）」；行銷的發佈按鈕轉給 lumi 07 |
+| `07-marketing-publish.json` | lumi 07 | 行銷確認發佈（LINE）：每 15 分鐘找「素材狀態＝設計已確認」的活動推卡片給行銷（立即發佈／選擇時間）→ 寫「預定發佈時間」；行銷確認的新腳本自動重產短影音、同步 GitHub、通知設計檢查（已上 YouTube 則只提醒） |
+| `youtube-upload.json` | — | 短影音 → YouTube 自動上架：每 15 分鐘檢查，審核通過＋可交付＋平台含短影音＋預定發佈時間已到，從 Drive 下載有聲版上傳（私人），回寫連結並 LINE 提醒行銷到 YouTube Studio 公開 |
 | `週報推播.json` | — | 每週一自動產週報並寄主管摘要（搭配 `src/n8n_bridge.py`） |
 | `碼成效月報.json` | — | 每月 1 日自動算上月碼成效，異常與零使用寄信警示（搭配 `src/n8n_bridge.py`） |
 
@@ -46,6 +48,18 @@
 | lumi 00–05 | `/webhook/lumi-00` … `/webhook/lumi-05` |
 | lumi 06 送出待審提案 | `/webhook/lumi-06`（需組員自行在 06 加節點，見下方） |
 | 週報推播／碼成效月報 | `/webhook/lumi-weekly`、`/webhook/lumi-coupon` |
+| 週報給主管 | `/webhook/lumi-weekly-manager` |
+| 設計素材下載與換圖 | `/webhook/lumi-design-image` |
+| lumi 07 發佈按鈕（由 06 轉入） | `/webhook/lumi-publish` |
+
+## 行銷確認發佈與 YouTube 上架（lumi 07、youtube-upload）
+
+1. 活動主檔需要欄位：`素材狀態`、`發佈通知`（AF）、`預定發佈時間`（AG）、`YouTube 狀態`（AD）、`YouTube 連結`（AE）、`腳本套用時間`；另需「腳本修改紀錄」分頁。
+2. 07 與 youtube-upload 的 Code 節點內有 `MKT`（行銷）、`DES`（設計）userId，檔案內已換成 `REPLACE_WITH_LINE_USER_ID_2/3`，匯入後改成實際值（與 06「設定」相同）。
+3. youtube-upload 需 Google Drive 與 YouTube OAuth2 憑證。YouTube API 專案未通過稽核前，影片一律上傳成「私人」（`AUTO_PUBLIC = false`）。
+4. 行銷在 LINE 按「立即發佈／選擇發佈時間」→ 06 收到 postback 後轉 `/webhook/lumi-publish` → 07 寫入預定發佈時間 → 時間到後 youtube-upload 上傳。
+
+> LINE userId 對照：`REPLACE_WITH_LINE_USER_ID_1`＝主管、`_2`＝行銷、`_3`＝設計；Email 換成 `example.invalid` 佔位字。
 
 1. 重新匯入上述流程，每支多了「遠端觸發（試算表／網站）」節點，和「手動執行」接到同一步。
 2. 建立 Header Auth 憑證「lumi 遠端觸發金鑰」：Name `X-Lumi-Key`、Value 自訂長密碼（不要寫進檔案），各節點選它。

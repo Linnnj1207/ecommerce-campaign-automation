@@ -41,7 +41,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        280,
+        288,
         0
       ],
       "credentials": {
@@ -65,7 +65,11 @@
       ]
     }
   },
+  "active": false,
   "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
     "timezone": "Asia/Taipei"
-  }
+  },
+  "id": "LumiWeeklyMgr001"
 }
