@@ -1,5 +1,4 @@
 {
-  "id": "hXVXIKnxLBovuSDL",
   "name": "lumi 00 驗收五大流程",
   "nodes": [
     {
@@ -10,7 +9,7 @@
       "typeVersion": 1,
       "position": [
         0,
-        0
+        -192
       ]
     },
     {
@@ -18,14 +17,7 @@
         "httpMethod": "POST",
         "path": "lumi-00",
         "authentication": "headerAuth",
-        "responseMode": "onReceived",
         "options": {}
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiRemoteKey",
-          "name": "lumi 遠端觸發金鑰"
-        }
       },
       "id": "0a4f0a9d-7dce-46b4-b381-ca1863bf028b",
       "name": "遠端觸發（試算表／網站）",
@@ -33,9 +25,15 @@
       "typeVersion": 2,
       "position": [
         0,
-        200
+        0
       ],
-      "webhookId": "b42d235a-1054-48db-b3e6-f498011bd93b"
+      "webhookId": "b42d235a-1054-48db-b3e6-f498011bd93b",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      }
     },
     {
       "parameters": {
@@ -47,20 +45,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "2ecfaef9-489c-4c00-b180-a899e3383b0f",
       "name": "① 12 月活動提案",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        240,
-        0
-      ]
+        224,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -91,8 +89,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        960,
-        0
+        1120,
+        -96
       ]
     },
     {
@@ -105,20 +103,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "e33e35f3-7ad7-4d6b-9c33-668676299817",
       "name": "② 12 月優惠碼",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1200,
-        0
-      ]
+        1344,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -130,20 +128,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "66135e18-dc5b-4034-8450-e98c2f2d5497",
       "name": "③ 10 月優惠碼成效",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1200,
-        300
-      ]
+        2464,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -155,20 +153,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "969daf5a-3e2d-5722-a68f-7c1d378d87e8",
       "name": "④-1 文案與腳本草稿",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1440,
-        0
-      ]
+        1568,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -180,20 +178,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "77e0fd70-213c-47a2-9ec9-7c68c8d08168",
       "name": "④-2 方圖直圖疊字",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1680,
-        0
-      ]
+        1792,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -205,20 +203,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "1ec0e0f7-3b20-4846-a9e0-5a6e3f7c0c9b",
       "name": "④-3 短影音",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1680,
-        300
-      ]
+        2016,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -230,20 +228,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "0dd52dd1-4eec-415d-ac46-021eb7cc53a7",
       "name": "⑤ 11/16–11/22 投廣週報",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1440,
-        300
-      ]
+        2240,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -255,20 +253,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "a2d8fe91-29a0-5ce0-8f70-8904d53388c7",
       "name": "更新本機儀表板資料",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        960,
-        300
-      ]
+        2688,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -280,20 +278,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "54f432f4-8299-5f73-8891-4950618a862f",
       "name": "更新展示首頁",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        720,
-        300
-      ]
+        3136,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -305,20 +303,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "cdeb9d6a-a6fd-46a7-bfe6-5aee7137da05",
       "name": "五項產出彙整",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        480,
-        300
-      ]
+        3360,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -330,20 +328,20 @@
           "timeout": 490000
         }
       },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
       "id": "ea401edf-c3bc-4b24-bd96-27110ae99a6f",
       "name": "本機提案檔審核狀態（備援）",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        480,
-        -200
-      ]
+        448,
+        -96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
     },
     {
       "parameters": {
@@ -354,20 +352,20 @@
           "timeout": 30000
         }
       },
+      "id": "5b7d2c1e-8a40-4f6e-9d1a-3c2f7e9a0b11",
+      "name": "讀活動主檔審核狀態（lumi 06 回寫）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        -96
+      ],
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "ohseAmBsy6B8IEXX",
           "name": "Google Sheets account"
         }
       },
-      "id": "5b7d2c1e-8a40-4f6e-9d1a-3c2f7e9a0b11",
-      "name": "讀活動主檔審核狀態（lumi 06 回寫）",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        480,
-        0
-      ],
       "onError": "continueRegularOutput"
     },
     {
@@ -379,9 +377,37 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        720,
-        0
+        896,
+        -96
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc/values:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => {\n  const report = $json.dashboard;\n  const updatedAt = $now.setZone('Asia/Taipei').toFormat('yyyy-MM-dd HH:mm:ss');\n  const rows = [['投廣週報 ' + report.week + '（比較 ' + report.prevWeek + '）'], ['資料來源：n8n 現場重跑驗收', $execution.id, '最後更新（台北時間）', updatedAt], ['']];\n  for (const [heading, key] of [['整體', 'overall'], ['各平台', 'platforms'], ['素材明細', 'detail'], ['本週至今參考（不比較）', 'ref'], ['資料說明', 'notes'], ['新增素材建議', 'creativeIdeas']]) {\n    if (!Array.isArray(report[key]) || !report[key].length) throw new Error('缺少週報區塊：' + heading);\n    rows.push(['【' + heading + '】'], ...(key === 'creativeIdeas' ? [['建議']] : []), ...report[key], ['']);\n  }\n  const width = Math.max(...rows.map(row => row.length));\n  const values = rows.map(row => Array.from({ length: width }, (_, col) => row[col] ?? ''));\n  return { valueInputOption: 'RAW', data: [{ range: \"'投廣週報'!A1\", values }] };\n})() }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "761dadbd-016c-46d4-9798-772902ba8bac",
+      "name": "回寫 Google 投廣週報",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2912,
+        -96
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
     }
   ],
   "connections": {
@@ -511,7 +537,7 @@
       "main": [
         [
           {
-            "node": "更新展示首頁",
+            "node": "回寫 Google 投廣週報",
             "type": "main",
             "index": 0
           }
@@ -550,10 +576,23 @@
           }
         ]
       ]
+    },
+    "回寫 Google 投廣週報": {
+      "main": [
+        [
+          {
+            "node": "更新展示首頁",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
-  }
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "id": "hXVXIKnxLBovuSDL"
 }

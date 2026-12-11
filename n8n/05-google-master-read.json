@@ -1,14 +1,8 @@
 {
   "name": "lumi 05 讀取 Google 活動主檔",
-  "id": "LumiLocalDemo005",
-  "active": false,
-  "settings": {
-    "executionOrder": "v1",
-    "timezone": "Asia/Taipei",
-    "saveManualExecutions": false
-  },
   "nodes": [
     {
+      "parameters": {},
       "id": "ebff76c9-4d87-4f97-a382-b0be937f5aac",
       "name": "手動執行",
       "type": "n8n-nodes-base.manualTrigger",
@@ -16,8 +10,31 @@
       "position": [
         0,
         0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/YOUR_SHEET_ID/values/%27%E6%B4%BB%E5%8B%95%E4%B8%BB%E6%AA%94%27%21A5%3AB10",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "a81138a0-bf63-4254-89c8-d87ee65e45b1",
+      "name": "讀取活動編號與名稱",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
       ],
-      "parameters": {}
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
     },
     {
       "parameters": {
@@ -42,25 +59,6 @@
         200
       ],
       "webhookId": "0658be61-aa2d-4cf1-8792-ec5371bdd6d8"
-    },
-    {
-      "id": "a81138a0-bf63-4254-89c8-d87ee65e45b1",
-      "name": "讀取活動編號與名稱",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        240,
-        0
-      ],
-      "parameters": {
-        "method": "GET",
-        "url": "https://sheets.googleapis.com/v4/spreadsheets/YOUR_SHEET_ID/values/%27%E6%B4%BB%E5%8B%95%E4%B8%BB%E6%AA%94%27%21A5%3AB10",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "googleSheetsOAuth2Api",
-        "options": {
-          "timeout": 15000
-        }
-      }
     }
   ],
   "connections": {
@@ -86,5 +84,13 @@
         ]
       ]
     }
-  }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Taipei",
+    "saveManualExecutions": false
+  },
+  "id": "LumiLocalDemo005"
 }

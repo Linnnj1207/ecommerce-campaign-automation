@@ -1,0 +1,542 @@
+{
+  "name": "lumi 短影音 → YouTube 自動上架",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "每 15 分鐘檢查",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-0002-4000-8000-000000000002",
+      "name": "手動測試",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "活動主檔",
+          "mode": "name"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "specifyRange",
+              "headerRow": 5,
+              "firstDataRow": 6
+            }
+          }
+        }
+      },
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "name": "讀取活動主檔",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        240,
+        96
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== 可調整設定 =====\n// false：一律上傳成「私人」影片（API 專案尚未通過 YouTube 稽核時必須用這個）\n// true ：活動開始日還沒到 → 排程在開始日公開；已經開始 → 立即公開\nconst AUTO_PUBLIC = false;\nconst PUBLISH_TIME = '12:00:00';   // 排程公開的時間（台北時間）\nconst TZ = '+08:00';\n// =====================\n\nconst get = (r, k) => (r[k] === undefined || r[k] === null) ? '' : String(r[k]).trim();\nconst now = new Date();\nconst out = [];\n\n$input.all().forEach((item, i) => {\n  const r = item.json;\n  const id = get(r, '活動編號');\n  if (!/^D\\d+/.test(id)) return;                         // 跳過空白列\n  if (get(r, '審核狀態') !== '審核通過') return;\n  if (get(r, '製作放行') !== '可交付') return;\n  if (!get(r, '投放平台').includes('短影音')) return;\n  if (get(r, 'YouTube 狀態')) return;\n\n  // 【lumi 07】行銷確認後才會有「預定發佈時間」（台北時間，格式 2026-12-11 12:00）；時間到了才上傳\n  const sched = get(r, '預定發佈時間');\n  if (!sched) return;\n  // 試算表可能把時間轉成日期格式（例如 2026/12/11 下午 12:00:00），所以用寬鬆解析\n  const m = sched.match(/(\\d{4})\\D(\\d{1,2})\\D(\\d{1,2})\\D*?(上午|下午|AM|PM)?\\s*(\\d{1,2}):(\\d{2})/i);\n  if (!m) return;\n  let hh = +m[5]; const ap = (m[4] || '').toUpperCase();\n  if ((ap === '下午' || ap === 'PM') && hh < 12) hh += 12;\n  if ((ap === '上午' || ap === 'AM') && hh === 12) hh = 0;\n  const p2 = n => String(n).padStart(2, '0');\n  const schedAt = new Date(`${m[1]}-${p2(m[2])}-${p2(m[3])}T${p2(hh)}:${m[6]}:00+08:00`);\n  if (isNaN(schedAt) || schedAt > now) return;                     // 已處理過就不再上傳\n\n  const files = get(r, '素材清單（專案檔名）').split(/[\\n,、]/).map(s => s.trim()).filter(Boolean);\n  const videoFile = files.find(f => /\\.(mp4|mov)$/i.test(f));\n  if (!videoFile) return;\n\n  const name = get(r, '活動名稱');\n  const offer = get(r, '優惠內容');\n  const start = get(r, '開始日');\n  const end = get(r, '結束日');\n  const code = get(r, '優惠碼');\n  const expire = get(r, '到期時間');\n\n  // 標題（YouTube 上限 100 字）\n  const title = `${name}｜lumi #Shorts`.slice(0, 100);\n\n  // 說明欄\n  const lines = [\n    `✨ ${name}`,\n    offer ? `🎁 ${offer}` : null,\n    (start || end) ? `📅 活動期間：${start}${end ? ' ～ ' + end : ''}` : null,\n    code ? `🔑 優惠碼：${code}${expire ? '（' + expire + ' 截止）' : ''}` : null,\n    '',\n    '#lumi #保養 #Shorts'\n  ].filter(x => x !== null);\n  const description = lines.join('\\n').slice(0, 4900);\n\n  const tags = ['lumi', '保養', '短影音', name].filter(Boolean).join(',');\n\n  // 公開設定\n  let privacyStatus = 'private';\n  let publishAt = '';\n  let statusText = '已上傳（私人）';\n  if (AUTO_PUBLIC) {\n    const startAt = /^\\d{4}-\\d{2}-\\d{2}$/.test(start) ? new Date(`${start}T${PUBLISH_TIME}${TZ}`) : null;\n    if (startAt && startAt > now) {\n      publishAt = startAt.toISOString();   // 排程影片必須是 private + publishAt\n      statusText = `已排程 ${start} ${PUBLISH_TIME.slice(0, 5)}`;\n    } else {\n      privacyStatus = 'public';\n      statusText = '已公開';\n    }\n  }\n\n  out.push({\n    json: { campaignId: id, videoFile, title, description, tags, privacyStatus, publishAt, statusText },\n    pairedItem: { item: i }\n  });\n});\n\nreturn out;"
+      },
+      "id": "a1b2c3d4-0004-4000-8000-000000000004",
+      "name": "整理待上架",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "queryString": "={{ $json.videoFile.replace(/\\.(mp4|mov)$/i, '') }}",
+        "returnAll": true,
+        "filter": {
+          "whatToSearch": "files"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Drive 找影片",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        720,
+        96
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "fo4SCd5r7XRULHgc",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.fileId }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0006-4000-8000-000000000006",
+      "name": "下載影片",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1088,
+        96
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "fo4SCd5r7XRULHgc",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('挑選有聲版').item.json.title }}",
+        "regionCode": "TW",
+        "categoryId": "26",
+        "options": {
+          "defaultLanguage": "zh-Hant",
+          "description": "={{ $('挑選有聲版').item.json.description }}",
+          "notifySubscribers": true,
+          "privacyStatus": "={{ $('挑選有聲版').item.json.privacyStatus }}",
+          "publishAt": "={{ $('挑選有聲版').item.json.publishAt || undefined }}",
+          "selfDeclaredMadeForKids": false,
+          "tags": "={{ $('挑選有聲版').item.json.tags }}"
+        }
+      },
+      "id": "a1b2c3d4-0007-4000-8000-000000000007",
+      "name": "上傳到 YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        1328,
+        96
+      ],
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "0yhNvxmaTsdrxuxM",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "活動主檔",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "活動編號": "={{ $('挑選有聲版').item.json.campaignId }}",
+            "YouTube 狀態": "={{ $('挑選有聲版').item.json.statusText }}",
+            "YouTube 連結": "=https://youtube.com/shorts/{{ $json.uploadId || $json.id }}"
+          },
+          "matchingColumns": [
+            "活動編號"
+          ],
+          "schema": [
+            {
+              "id": "活動編號",
+              "displayName": "活動編號",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "YouTube 狀態",
+              "displayName": "YouTube 狀態",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "YouTube 連結",
+              "displayName": "YouTube 連結",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "locationDefine": {
+            "values": {
+              "headerRow": 5
+            }
+          }
+        }
+      },
+      "id": "a1b2c3d4-0008-4000-8000-000000000008",
+      "name": "回寫試算表",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1568,
+        96
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 依檔名開頭的活動編號配對；每個活動只留一支：優先「有聲」，其次與素材清單同名\nconst todo = $('整理待上架').all().map(x => x.json);\nconst files = $input.all().map(x => x.json).filter(f => /\\.(mp4|mov)$/i.test(f.name || ''));\nconst out = [];\nfor (const t of todo) {\n  const mine = files.filter(f => f.name.startsWith(t.campaignId + '_'));\n  const chosen = mine.find(f => /有聲/.test(f.name)) || mine.find(f => f.name === t.videoFile) || mine[0];\n  if (chosen) out.push({ json: { ...t, fileId: chosen.id, fileName: chosen.name } });\n}\nreturn out;"
+      },
+      "id": "a1b2c3d4-0009-4000-8000-000000000009",
+      "name": "挑選有聲版",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        848,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## lumi 短影音 → YouTube 自動上架\n**用途**：活動主檔裡「審核通過＋可交付＋投放平台含短影音」的活動，自動把 Drive 上的有聲版短影音上傳到 YouTube，並把連結寫回試算表。\n**觸發**：每 15 分鐘檢查一次；也可按「手動測試」立即執行。**行銷要先在 LINE 按「發佈」（lumi 07），AG「預定發佈時間」到了才上傳。**沒有符合條件的活動時，流程在「整理待上架」就停止，不會上傳。\n**不重複上傳**：活動主檔 AD 欄「YouTube 狀態」有值的列會被跳過。要重傳某支，清空該列 AD、AE 即可。\n**憑證**：試算表＝Google Sheets account；Drive、YouTube＝Google Cloud 專案「lumi YouTube Uploader」。目前未通過 YouTube 稽核，影片一律上傳成「私人」，需到 YouTube Studio 手動公開。",
+        "height": 250,
+        "width": 2300,
+        "color": 4
+      },
+      "id": "s0",
+      "name": "說明：總覽",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        -624
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### ① 觸發\n每 15 分鐘檢查（Publish 後生效）\n手動測試：按 Execute 立即跑",
+        "height": 300,
+        "width": 220,
+        "color": 7
+      },
+      "id": "s1",
+      "name": "說明：觸發",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### ② 讀取活動主檔\n試算表「活動主檔」\n表頭在第 5 列、資料從第 6 列",
+        "height": 300,
+        "width": 220,
+        "color": 7
+      },
+      "id": "s2",
+      "name": "說明：讀取",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        192,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### ③ 整理待上架\n篩：審核通過、可交付、投放平台含短影音、素材清單有 .mp4、AD 空白、**AG 預定發佈時間已到**\n產生標題、說明、標籤\nAUTO_PUBLIC=false → 私人",
+        "height": 300,
+        "width": 220,
+        "color": 7
+      },
+      "id": "s3",
+      "name": "說明：篩選",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        432,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### ④ Drive 找影片＋挑選有聲版\n用素材清單檔名（去掉 .mp4）搜尋 Drive\n同一活動多支時，優先選檔名含「有聲」的",
+        "height": 300,
+        "width": 280,
+        "color": 7
+      },
+      "id": "s4",
+      "name": "說明：找檔",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### ⑤ 下載影片 → 上傳到 YouTube\n從 Drive 下載後上傳\n地區 TW、類別 26（Howto & Style）、非兒童內容\n回傳 uploadId＝影片 ID",
+        "height": 300,
+        "width": 440,
+        "color": 7
+      },
+      "id": "s5",
+      "name": "說明：下載上傳",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1024,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### ⑥ 回寫試算表\n用活動編號比對\nAD：YouTube 狀態\nAE：https://youtube.com/shorts/影片ID",
+        "height": 300,
+        "color": 7
+      },
+      "id": "s6",
+      "name": "說明：回寫",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1504,
+        -336
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const MKT = 'REPLACE_WITH_LINE_USER_ID_2';   // 行銷的 LINE userId\nreturn $('上傳到 YouTube').all().map((u, i) => {\n  const t = $('挑選有聲版').all()[i].json; const vid = u.json.uploadId || u.json.id;\n  const text = `🎬 已上傳到 YouTube（目前是私人）\\n${t.campaignId} ${t.title}\\n\\n請到 YouTube Studio 確認後按「公開」：\\nhttps://studio.youtube.com/video/${vid}/edit`;\n  return { json: { url: 'https://api.line.me/v2/bot/message/push', body: { to: MKT, messages: [{ type: 'text', text }] } } };\n});"
+      },
+      "id": "a1b2c3d4-0010-4000-8000-000000000010",
+      "name": "做成通知",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "a1b2c3d4-0011-4000-8000-000000000011",
+      "name": "LINE 通知行銷公開",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2048,
+        96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pW35AeLC2GIhMLb7",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "### ⑦ LINE 通知行銷\n上傳完推 LINE 給行銷，附 YouTube Studio 連結，提醒手動按「公開」（稽核通過前影片只能是私人）",
+        "height": 300,
+        "width": 440,
+        "color": 7
+      },
+      "id": "s7",
+      "name": "說明：通知",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1776,
+        -336
+      ]
+    }
+  ],
+  "connections": {
+    "手動測試": {
+      "main": [
+        [
+          {
+            "node": "讀取活動主檔",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀取活動主檔": {
+      "main": [
+        [
+          {
+            "node": "整理待上架",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "整理待上架": {
+      "main": [
+        [
+          {
+            "node": "Drive 找影片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive 找影片": {
+      "main": [
+        [
+          {
+            "node": "挑選有聲版",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "下載影片": {
+      "main": [
+        [
+          {
+            "node": "上傳到 YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "上傳到 YouTube": {
+      "main": [
+        [
+          {
+            "node": "回寫試算表",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "挑選有聲版": {
+      "main": [
+        [
+          {
+            "node": "下載影片",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "每 15 分鐘檢查": {
+      "main": [
+        [
+          {
+            "node": "讀取活動主檔",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "回寫試算表": {
+      "main": [
+        [
+          {
+            "node": "做成通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "做成通知": {
+      "main": [
+        [
+          {
+            "node": "LINE 通知行銷公開",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Taipei"
+  },
+  "id": "I8BzCI1fzsVgZRse"
+}

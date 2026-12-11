@@ -14,6 +14,31 @@
     },
     {
       "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8791/jobs/proposal",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "id": "f846b996-a317-4230-92a4-9230513890f3",
+      "name": "執行本機 Python",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
+    },
+    {
+      "parameters": {
         "httpMethod": "POST",
         "path": "lumi-01",
         "authentication": "headerAuth",
@@ -35,31 +60,6 @@
         200
       ],
       "webhookId": "ba3fd62b-c3ff-4aaa-9982-c9293cd5f090"
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "http://127.0.0.1:8791/jobs/proposal",
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpHeaderAuth",
-        "options": {
-          "timeout": 490000
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "LumiLocalJobAuth",
-          "name": "lumi 本機工作權杖"
-        }
-      },
-      "id": "f846b996-a317-4230-92a4-9230513890f3",
-      "name": "執行本機 Python",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        240,
-        0
-      ]
     }
   ],
   "connections": {
@@ -89,6 +89,7 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
+    "binaryMode": "separate",
     "timezone": "Asia/Taipei"
   },
   "id": "LumiLocalDemo001"

@@ -1,0 +1,916 @@
+{
+  "name": "lumi 07 行銷確認發佈（LINE）",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## lumi 07 行銷確認發佈（LINE）\n**A 線（上排）**：每 15 分鐘讀活動主檔，找「素材狀態＝設計已確認」且 AF「發佈通知」空白的活動 → 推 LINE 卡片給行銷（立即發佈／選擇發佈時間）→ AF 寫「已通知行銷」。\n**B 線（下排）**：行銷按卡片按鈕 → lumi 06 的 LINE webhook 收到後轉到本流程 webhook `lumi-publish` → 檢查是行銷本人 → AG 寫「預定發佈時間」、AF 寫「行銷已確認」→ LINE 回覆確認。\n**之後**：「lumi 短影音 → YouTube 自動上架」每 15 分鐘檢查，預定發佈時間到了才上傳（私人），並 LINE 提醒行銷到 YouTube Studio 按公開。\n**擴充五大平台**：之後在上架流程依「投放平台」分流到各平台節點即可。",
+        "height": 230,
+        "width": 1500,
+        "color": 4
+      },
+      "id": "n0",
+      "name": "說明：總覽",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -64,
+        -512
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "a1",
+      "name": "每 15 分鐘檢查",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -176
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a0",
+      "name": "手動測試通知",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "活動主檔",
+          "mode": "name"
+        },
+        "options": {
+          "dataLocationOnSheet": {
+            "values": {
+              "rangeDefinition": "specifyRange",
+              "headerRow": 5,
+              "firstDataRow": 6
+            }
+          }
+        }
+      },
+      "id": "a2",
+      "name": "讀活動主檔",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        -80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const MKT = 'REPLACE_WITH_LINE_USER_ID_2';   // 行銷的 LINE userId（從 lumi 06「設定」複製；換人時改這裡）\n// 台北時間工具\nconst pad=n=>String(n).padStart(2,'0');\nconst tpe=(d=new Date())=>{const t=new Date(d.getTime()+8*3600e3);return {date:`${t.getUTCFullYear()}-${pad(t.getUTCMonth()+1)}-${pad(t.getUTCDate())}`,time:`${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`};};\n\n// 找出「素材狀態＝設計已確認」且還沒通知過的活動，做成 LINE 卡片推給行銷\nconst g=(r,k)=>(r[k]===undefined||r[k]===null)?'':String(r[k]).trim();\nconst now=tpe(); const nowStr=now.date+'T'+now.time;\nconst out=[];\nfor (const it of $input.all()) {\n  const r=it.json; const id=g(r,'活動編號');\n  if(!/^D\\d+/.test(id)) continue;\n  if(g(r,'素材狀態')!=='設計已確認') continue;\n  if(g(r,'發佈通知')) continue;\n  const name=g(r,'活動名稱'), start=g(r,'開始日'), end=g(r,'結束日'), files=g(r,'素材清單（專案檔名）').split(/[\\n,、]/).filter(Boolean);\n  let initial = /^\\d{4}-\\d{2}-\\d{2}$/.test(start) ? start+'T12:00' : nowStr;\n  if (initial < nowStr) initial = nowStr;\n  const line=(label,val)=>({type:'box',layout:'baseline',spacing:'sm',contents:[{type:'text',text:label,size:'sm',color:'#888888',flex:2},{type:'text',text:val||'—',size:'sm',wrap:true,flex:5}]});\n  const flex={type:'flex',altText:`請確認發佈：${id} ${name}`,contents:{type:'bubble',\n    header:{type:'box',layout:'vertical',contents:[{type:'text',text:'📣 素材已通過設計檢查',size:'sm',color:'#1DB446',weight:'bold'},{type:'text',text:`${id} ${name}`,weight:'bold',size:'lg',wrap:true}]},\n    body:{type:'box',layout:'vertical',spacing:'sm',contents:[line('活動期間',start+(end?' ～ '+end:'')),line('投放平台',g(r,'投放平台')),line('素材',files.join('\\n')),\n      {type:'text',text:'請確認後選擇發佈方式（目前投放 YouTube）',size:'xs',color:'#888888',wrap:true,margin:'md'}]},\n    footer:{type:'box',layout:'vertical',spacing:'sm',contents:[\n      {type:'button',style:'primary',action:{type:'postback',label:'立即發佈',data:`a=pubnow&p=${id}`,displayText:`立即發佈 ${id}`}},\n      {type:'button',style:'secondary',action:{type:'datetimepicker',label:'選擇發佈時間',data:`a=pubat&p=${id}`,mode:'datetime',initial,min:nowStr}}]}}};\n  out.push({json:{campaignId:id,name,notified:`已通知行銷 ${now.date} ${now.time}`,url:'https://api.line.me/v2/bot/message/push',body:{to:MKT,messages:[flex]}}});\n}\nreturn out;"
+      },
+      "id": "a3",
+      "name": "找設計已確認",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -272
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "a4",
+      "name": "LINE 推給行銷",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        -272
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pW35AeLC2GIhMLb7",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "活動主檔",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "活動編號": "={{ $('找設計已確認').item.json.campaignId }}",
+            "發佈通知": "={{ $('找設計已確認').item.json.notified }}"
+          },
+          "matchingColumns": [
+            "活動編號"
+          ],
+          "schema": [
+            {
+              "id": "活動編號",
+              "displayName": "活動編號",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "發佈通知",
+              "displayName": "發佈通知",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "locationDefine": {
+            "values": {
+              "headerRow": 5
+            }
+          }
+        }
+      },
+      "id": "a5",
+      "name": "標記已通知",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        -272
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-publish",
+        "options": {}
+      },
+      "id": "b1",
+      "name": "接收發佈按鈕（來自 06）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        432
+      ],
+      "webhookId": "fd28b782-d24d-4e50-8a81-8a9b8545f9e3"
+    },
+    {
+      "parameters": {
+        "jsCode": "const MKT = 'REPLACE_WITH_LINE_USER_ID_2';   // 行銷的 LINE userId（從 lumi 06「設定」複製；換人時改這裡）\n// 台北時間工具\nconst pad=n=>String(n).padStart(2,'0');\nconst tpe=(d=new Date())=>{const t=new Date(d.getTime()+8*3600e3);return {date:`${t.getUTCFullYear()}-${pad(t.getUTCMonth()+1)}-${pad(t.getUTCDate())}`,time:`${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`};};\n\n// 解析 lumi 06 轉過來的發佈按鈕事件\nconst out=[];\nfor (const it of $input.all()) {\n  const b=it.json.body||it.json; const id=String(b.proposal||''); let when='', text='', ok=false;\n  if (MKT && b.userId!==MKT) { text='你沒有發佈權限喔。'; }\n  else if (!/^D\\d+/.test(id)) { text='找不到活動編號。'; }\n  else if (b.action==='pubnow') { const n=tpe(); when=n.date+' '+n.time; ok=true; text=`✅ 已確認：${id} 立即發佈\\n15 分鐘內會上傳到 YouTube（私人），完成後再通知你按公開。`; }\n  else if (b.action==='pubat' && b.datetime) { when=String(b.datetime).replace('T',' '); ok=true; text=`✅ 已排定：${id}\\n發佈時間 ${when}\\n時間到會上傳到 YouTube（私人），完成後再通知你按公開。`; }\n  else { text='沒有收到發佈時間，請再按一次。'; }\n  out.push({json:{ok,campaignId:id,when,confirm:`行銷已確認`,url:'https://api.line.me/v2/bot/message/reply',body:{replyToken:b.replyToken,messages:[{type:'text',text}]}}});\n}\nreturn out;"
+      },
+      "id": "b2",
+      "name": "解析發佈指令",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "b3",
+      "name": "LINE 回覆行銷",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        528
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pW35AeLC2GIhMLb7",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().filter(i => i.json.ok);"
+      },
+      "id": "b4",
+      "name": "只留有效指令",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "活動主檔",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "活動編號": "={{ $json.campaignId }}",
+            "發佈通知": "={{ $json.confirm }}",
+            "預定發佈時間": "={{ $json.when }}"
+          },
+          "matchingColumns": [
+            "活動編號"
+          ],
+          "schema": [
+            {
+              "id": "活動編號",
+              "displayName": "活動編號",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "發佈通知",
+              "displayName": "發佈通知",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "預定發佈時間",
+              "displayName": "預定發佈時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "locationDefine": {
+            "values": {
+              "headerRow": 5
+            }
+          }
+        }
+      },
+      "id": "b5",
+      "name": "寫入預定發佈時間",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## C 線：行銷確認腳本 → 自動重產短影音\n讀「腳本修改紀錄」分頁，某活動有比上次更新的「已確認」腳本，且已審核通過：\n• 還沒上 YouTube → 呼叫本機 Python 重產短影音 → 同步 GitHub → 素材狀態改「已重產」→ LINE 通知設計檢查\n• 已上 YouTube → 不重產，LINE 提醒行銷人工處理\n⚠️ 需要組員先把 script_sync.py 加進 Python（creative_gen.py video 才會讀網頁確認的腳本）。處理紀錄存在本流程的 staticData（只有 Publish 後的自動執行會記住）。",
+        "height": 230,
+        "width": 1500,
+        "color": 5
+      },
+      "id": "c0",
+      "name": "說明：腳本重產",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1184,
+        -512
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "腳本修改紀錄",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "c1",
+      "name": "讀腳本修改紀錄",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        16
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const MKT = 'REPLACE_WITH_LINE_USER_ID_2';   // 行銷 LINE userId\nconst DES = 'REPLACE_WITH_LINE_USER_ID_3';   // 設計 LINE userId\n// 找出「腳本修改紀錄」裡，比上次處理更新的「已確認」腳本\nconst sd = $getWorkflowStaticData('global'); sd.scriptDone = sd.scriptDone || {};\nconst g = (r, k) => (r[k] === undefined || r[k] === null) ? '' : String(r[k]).trim();\nconst master = {}; for (const m of $('讀活動主檔').all()) master[g(m.json, '活動編號')] = m.json;\nconst latest = {};\nfor (const it of $input.all()) {\n  const r = it.json; const pid = g(r, '活動編號'); const t = g(r, '時間') || g(r, Object.keys(r)[0]);\n  if (!/^D\\d+/.test(pid) || g(r, '狀態') !== '已確認') continue;\n  if (!latest[pid] || t > latest[pid].time) latest[pid] = { time: t, ver: g(r, '提案版本') };\n}\nconst out = [];\nfor (const [pid, x] of Object.entries(latest)) {\n  const m = master[pid]; if (!m || g(m, '審核狀態') !== '審核通過') continue;\n  // 已套用過這份（或更新的）腳本就不再重產：以活動主檔「腳本套用時間」為準（手動測試也記得住）\n  if (g(m, '腳本套用時間') && g(m, '腳本套用時間') >= x.time) continue;\n  if (sd.scriptDone[pid] && sd.scriptDone[pid] >= x.time) continue;\n  sd.scriptDone[pid] = x.time;\n  const name = g(m, '活動名稱'), version = g(m, '核准版本') || x.ver || 'v1';\n  if (g(m, 'YouTube 狀態')) {\n    out.push({ json: { type: 'warn', campaignId: pid, url: 'https://api.line.me/v2/bot/message/push', body: { to: MKT, messages: [{ type: 'text', text: `⚠️ ${pid} ${name} 的腳本在 ${x.time} 確認修改，但影片已上傳 YouTube（${g(m, 'YouTube 狀態')}），這次不自動重產。\\n如需換新影片：到活動主檔清空 AD、AE，再把素材狀態改回「腳本已修改」通知設計。` }] } } });\n  } else {\n    out.push({ json: { type: 'regen', campaignId: pid, name, version, time: x.time } });\n  }\n}\nreturn out;"
+      },
+      "id": "c2",
+      "name": "找新確認的腳本",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().filter(i => i.json.type === 'regen');"
+      },
+      "id": "c3",
+      "name": "只留要重產的",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().filter(i => i.json.type === 'warn');"
+      },
+      "id": "c4",
+      "name": "只留要提醒的",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "c5",
+      "name": "LINE 提醒行銷（已上架）",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        112
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pW35AeLC2GIhMLb7",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://127.0.0.1:8791/jobs/creative-video?proposal=' + encodeURIComponent($('找新確認的腳本').item.json.campaignId) + '&version=' + encodeURIComponent($('找新確認的腳本').item.json.version) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "id": "c6",
+      "name": "重產短影音",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        -80
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://127.0.0.1:8791/jobs/publish-approved-outputs?proposal=' + encodeURIComponent($('找新確認的腳本').item.json.campaignId) + '&version=' + encodeURIComponent($('找新確認的腳本').item.json.version) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 490000
+        }
+      },
+      "id": "c7",
+      "name": "同步重產結果至 GitHub",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        -80
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiLocalJobAuth",
+          "name": "lumi 本機工作權杖"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "活動主檔",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "活動編號": "={{ $json.proposal }}",
+            "素材狀態": "已重產",
+            "腳本套用時間": "={{ $('只留要重產的').all().find(x => x.json.campaignId === $json.proposal)?.json.time || '' }}"
+          },
+          "matchingColumns": [
+            "活動編號"
+          ],
+          "schema": [
+            {
+              "id": "活動編號",
+              "displayName": "活動編號",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "素材狀態",
+              "displayName": "素材狀態",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "腳本套用時間",
+              "displayName": "腳本套用時間",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "locationDefine": {
+            "values": {
+              "headerRow": 5
+            }
+          }
+        }
+      },
+      "id": "c8",
+      "name": "素材狀態改已重產",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2016,
+        -176
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ohseAmBsy6B8IEXX",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const DES = 'REPLACE_WITH_LINE_USER_ID_3';   // 設計 LINE userId\nconst WEB = 'https://script.google.com/macros/s/AKfycbw6qL0Fsl-2xQnqWqxYgGEwut36M6ilquyisidjD7no5LEVSbxeSUHemaHVPbjYiCMI/exec';   // 活動網頁（?id= 會自動展開該檔）\nreturn $('只留成功的').all()\n  .map(s => $('只留要重產的').all().find(x => x.json.campaignId === s.json.proposal)).filter(Boolean)\n  .map(i => ({ json: { campaignId: i.json.campaignId, url: 'https://api.line.me/v2/bot/message/push', body: { to: DES, messages: [{ type: 'text',\n    text: `🎬 ${i.json.campaignId} ${i.json.name}\\n腳本已修改，已重新產出新影片。\\n請檢查後到活動網頁將素材狀態改為「設計已確認」：\\n${WEB}?id=${i.json.campaignId}` }] } } }));"
+      },
+      "id": "c9",
+      "name": "做成設計通知",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "c10",
+      "name": "LINE 通知設計檢查",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2464,
+        -176
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pW35AeLC2GIhMLb7",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// GitHub 同步結果 published=true 才代表影片真的換新；unchanged 代表沒重產（例如腳本沒同步到）\nreturn $input.all().map((x, i) => ({ json: { ...x.json, ok: x.json.published === true }, pairedItem: { item: i } }));"
+      },
+      "id": "c11",
+      "name": "確認真的有重產",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().filter(i => i.json.ok);"
+      },
+      "id": "c12",
+      "name": "只留成功的",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const MKT = 'REPLACE_WITH_LINE_USER_ID_2';\nreturn $input.all().filter(i => !i.json.ok).map(i => ({ json: { url: 'https://api.line.me/v2/bot/message/push', body: { to: MKT, messages: [{ type: 'text', text: `⚠️ ${i.json.proposal} 行銷確認的新腳本沒有產生新影片（GitHub：${i.json.reason || '未更新'}）。\\n素材狀態未變更，請通知組員檢查本機 Python。` }] } } }));"
+      },
+      "id": "c13",
+      "name": "做成失敗提醒",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "c14",
+      "name": "LINE 通知重產失敗",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        16
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pW35AeLC2GIhMLb7",
+          "name": "Header Auth account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "每 15 分鐘檢查": {
+      "main": [
+        [
+          {
+            "node": "讀活動主檔",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "手動測試通知": {
+      "main": [
+        [
+          {
+            "node": "讀活動主檔",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀活動主檔": {
+      "main": [
+        [
+          {
+            "node": "找設計已確認",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "讀腳本修改紀錄",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "找設計已確認": {
+      "main": [
+        [
+          {
+            "node": "LINE 推給行銷",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LINE 推給行銷": {
+      "main": [
+        [
+          {
+            "node": "標記已通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "接收發佈按鈕（來自 06）": {
+      "main": [
+        [
+          {
+            "node": "解析發佈指令",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "解析發佈指令": {
+      "main": [
+        [
+          {
+            "node": "LINE 回覆行銷",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "只留有效指令",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "只留有效指令": {
+      "main": [
+        [
+          {
+            "node": "寫入預定發佈時間",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "讀腳本修改紀錄": {
+      "main": [
+        [
+          {
+            "node": "找新確認的腳本",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "找新確認的腳本": {
+      "main": [
+        [
+          {
+            "node": "只留要重產的",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "只留要提醒的",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "只留要提醒的": {
+      "main": [
+        [
+          {
+            "node": "LINE 提醒行銷（已上架）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "只留要重產的": {
+      "main": [
+        [
+          {
+            "node": "重產短影音",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "重產短影音": {
+      "main": [
+        [
+          {
+            "node": "同步重產結果至 GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "同步重產結果至 GitHub": {
+      "main": [
+        [
+          {
+            "node": "確認真的有重產",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "素材狀態改已重產": {
+      "main": [
+        [
+          {
+            "node": "做成設計通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "做成設計通知": {
+      "main": [
+        [
+          {
+            "node": "LINE 通知設計檢查",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "確認真的有重產": {
+      "main": [
+        [
+          {
+            "node": "只留成功的",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "做成失敗提醒",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "只留成功的": {
+      "main": [
+        [
+          {
+            "node": "素材狀態改已重產",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "做成失敗提醒": {
+      "main": [
+        [
+          {
+            "node": "LINE 通知重產失敗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timezone": "Asia/Taipei"
+  },
+  "id": "zaFFxGU8x9iOBNdt"
+}
