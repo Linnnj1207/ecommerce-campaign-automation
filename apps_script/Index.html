@@ -54,7 +54,8 @@
   .muted{color:var(--mute)}.err{background:var(--badbg);color:var(--bad);padding:10px 14px;border-radius:8px;margin-bottom:14px}
   .sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px;overflow-x:auto}
   .sec table td,.sec table th{font-size:13px}
-  .sec .split-wrap{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}.sec .split-overall{width:auto;flex:0 0 auto}.sec .split-plat{flex:1 1 520px;width:auto;border-left:2px solid var(--line);padding-left:4px}
+  .detail-table td{vertical-align:top}
+  .sec .detail-table td,.sec .detail-table th{padding-left:6px;padding-right:6px}.sec .detail-table tr.grp th{border-bottom:none;padding:0 6px 2px}.sec .detail-table tr.grp th.grp-lab{text-align:center;font-size:11px;font-weight:400;color:var(--muted,#8a7f78)}.sec .detail-table tr.grp th.grp-lab span{display:block;border-bottom:1px solid #b9aea6;padding-bottom:3px}  .sec .split-wrap{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}.sec .split-overall{width:auto;flex:0 0 auto}.sec .split-plat{flex:1 1 520px;width:auto;border-left:2px solid var(--line);padding-left:4px}
   .sec .sub-h{font-weight:700;margin:14px 0 6px;color:var(--brand);font-size:14px}
   .note{color:var(--mute);font-size:12.5px;margin:6px 0}
   .badge{display:inline-block;padding:1px 10px;border-radius:99px;font-size:12px;white-space:nowrap}
@@ -462,7 +463,7 @@ function kpiTile(l,v,diff){
   return '<div class="kpi"><div class="l">'+esc(l)+'</div><div class="v">'+esc(v)+'</div></div>';
 }
 function badge(t){
-  var c=/暫停|🔴|退回/.test(t)?'bad':/加碼|🟢|通過/.test(t)?'ok':/觀察|🟡/.test(t)?'warn':/另計|👥/.test(t)?'info':/新投放|🆕/.test(t)?'new':'';
+  var c=/^\s*維持/.test(t)?'keep':/暫停|🔴|退回/.test(t)?'bad':/加碼|🟢|通過/.test(t)?'ok':/觀察|🟡/.test(t)?'warn':/另計|👥/.test(t)?'info':/新投放|🆕/.test(t)?'new':'';
   return c?'<span class="badge '+c+'">'+esc(t)+'</span>':esc(t);
 }
 function splitTable(hd,rows,dashCol,cls){
@@ -686,20 +687,36 @@ function refreshTodo(){
 function detailBlock(d){
 var w=d.week||{}, hd=w.detailHead||[], rows=w.detail||[];
 if(!rows.length) return '';
-var keep=['平台','素材','標籤','建議','花費','購買數','CPA','ROAS','CTR','商品頁瀏覽','加入購物車','開始結帳','上週 ROAS','好友加入數','數據依據與條件'] /* 商品頁瀏覽／加購／結帳只有社群平台有，有就放（逐字稿 7:19） */.filter(function(k){return hd.indexOf(k)>=0});
-var money=/^(花費|CPA)$/;
-var h='<details class="sec"><summary style="cursor:pointer;color:var(--brand);font-weight:600">📋 全部素材明細（'+rows.length+' 支，給行銷看；主管看上面的重點與建議即可，R37）</summary><div style="overflow-x:auto;margin-top:10px"><table><tr>'+keep.map(function(k){return '<th style="white-space:nowrap">'+esc(k)+'</th>'}).join('')+'</tr>';
+/* 上週 ROAS 放進 ROAS 格第二行；商品頁瀏覽→加購→結帳只有社群平台有（逐字稿 7:19），共用一個註記；好友數標色寫在素材下方；數據依據只留第一句 */
+var same={'暫停候選':'暫停','符合加碼':'加碼','需觀察':'需觀察','新投放':'新投放','維持':'維持'};
+var dash='<span class="muted">—</span>';
+var sm=function(t){return '<div class="muted" style="font-size:11px">'+t+'</div>'};
+var fk=['商品頁瀏覽','加入購物車','開始結帳'];
+var thb='white-space:nowrap;vertical-align:bottom';
+var th1=function(k,extra,cls){return '<th'+(cls?' class="'+cls+'"':'')+' style="white-space:nowrap;vertical-align:bottom">'+k+(extra||'')+'</th>'};
+var h='<details class="sec"><summary style="cursor:pointer;color:var(--brand);font-weight:600">📋 全部素材明細（'+rows.length+' 支，給行銷看；主管看上面的重點與建議即可，R37）</summary><div style="overflow-x:auto;margin-top:10px"><table class="detail-table">'+
+  '<tr class="grp"><th colspan="8"></th><th colspan="3" class="grp-lab"><span>僅社群平台</span></th></tr><tr>'+
+  ['平台','素材','建議','花費','購買數','CPA','ROAS','CTR'].map(function(k){return th1(k)}).join('')+
+  fk.map(function(k,i){return th1(k,i<2?' <span class="muted">→</span>':'')}).join('')+'</tr>';
 rows.forEach(function(r){
-h+='<tr>'+keep.map(function(k){
-var v=r[hd.indexOf(k)]||'';
-if(k==='標籤'||k==='建議') return '<td style="white-space:nowrap">'+badge(v)+'</td>';
-if(k==='數據依據與條件') return '<td style="min-width:320px">'+esc(v)+'</td>';
-if(k==='上週 ROAS'&&v!==''&&!isNaN(Number(v))) return '<td>'+Number(v).toFixed(2)+'</td>';
-if(money.test(k)&&v!=='') return '<td style="white-space:nowrap">$'+num(v)+'</td>';
-return '<td style="white-space:nowrap">'+esc(v)+'</td>';
-}).join('')+'</tr>';
+  var get=function(k){var i=hd.indexOf(k);var v=i<0?'':String(r[i]==null?'':r[i]);return v==='nan'?'':v;};
+  var fr=Number(get('好友加入數'))||0, v=get('建議'), tag=get('標籤'), buy=Number(get('購買數'))||0;
+  var sug=fr?'<span class="badge info">👥 看好友數</span>':
+    (/^維持（(.+)）$/.test(v)?badge('維持')+sm(esc(v.replace(/^維持（(.+)）$/,'$1'))):badge(v)+((tag&&same[tag]!==v)?sm('標籤：'+esc(tag)):''));
+  var basis=esc(String(sugParts(get('數據依據與條件')).basis||'').replace(/\s+/g,' ').trim());
+  if(fr) basis=basis.replace(/(\d[\d,]*\s*人)/,'<b style="color:#4a6584;background:#eef2f7;padding:0 4px;border-radius:4px">$1</b>');
+  var ro=get('ROAS'), pr=get('上週 ROAS'), cpa=get('CPA');
+  var fv=fk.map(function(k){var x=get(k);return '<td style="white-space:nowrap">'+(x===''?dash:num(x))+'</td>'}).join('');
+  h+='<tr><td style="white-space:nowrap">'+esc(get('平台'))+'</td>'+
+    '<td style="min-width:150px">'+esc(get('素材'))+(basis?'<div class="muted" style="font-size:11.5px;line-height:1.5;margin-top:2px">'+basis+'</div>':'')+'</td>'+
+    '<td style="white-space:nowrap">'+sug+'</td>'+
+    '<td style="white-space:nowrap">'+(get('花費')===''?dash:'$'+num(get('花費')))+'</td>'+
+    '<td>'+esc(get('購買數'))+'</td>'+
+    '<td style="white-space:nowrap">'+(cpa===''||buy===0?dash:'$'+num(cpa))+'</td>'+
+    '<td style="white-space:nowrap">'+(ro===''?dash:Number(ro).toFixed(2))+(pr!==''&&!isNaN(Number(pr))?sm('上週 '+Number(pr).toFixed(2)):'')+'</td>'+
+    '<td>'+(get('CTR')===''?dash:esc(get('CTR')))+'</td>'+fv+'</tr>';
 });
-return h+'</table></div><div class="note">購買數與購買金額為各平台後台自行回報（R29）；新投放素材不與上週比較（R30）</div></details>';
+return h+'</table></div><div class="note">「—」：該平台沒有這項數據，或 0 購買算不出 CPA。ROAS 下方灰字為上週數字，新投放上週沒投所以不列。購買數與購買金額為各平台後台自行回報（R29）；新投放素材不與上週比較（R30）</div></details>';
 }
 function rankBlock(d){
   var h='<h2>🏷 哪種活動真的有賺 <small>R38｜補上「活動類型」排行，給下個月提案參考｜只算已完成訂單</small></h2><div class="sec">';
@@ -745,42 +762,49 @@ function marginReviewBlock(d){
   return h+'</table><div class="note">預估最慘是下限，實際平均本來就該高於它；若有訂單比預估最慘還低，代表試算漏算了某種疊加或成本。10–11 月活動當時沒有提案試算，用同一套最慘疊加試算回算。組合價、贈品在訂單匯出無法辨識，不比較。</div></div>';
 }
 /* 加分項：同一廣告活動的素材 A/B 比較（Python ab_test.py，網頁從 GitHub 讀） */
+function abNote(res,t){ t=String(t||''); if(res==='勝出') return '差距夠大，不太可能是運氣'; var m=t.match(/p\s*=\s*[\d.]+/); if(res==='再觀察') return '差距可能是運氣（'+(m?m[0]:'')+'），先不下結論'; return t; }
 function abBlock(d){
-  var h='<h2>🆚 素材 A/B 比較 <small>同一廣告活動底下的素材，只比同時期的日子｜CPA 低者勝出，差距要夠大才算數</small></h2><div class="sec">';
+  var h='<h2>🆚 素材 A/B 比較 <small>加分延伸｜AI 建議方法，呼應 R38 想知道哪些素材有效</small></h2><div class="sec">';
   var t=(d.bonus||{}).ab;
   if(!t||!t.rows.length) return h+'<div class="muted">尚未產生。由 Python（ab_test.py）計算，產出 outputs/素材AB比較_'+esc((d.bonus||{}).date||d.today)+'.xlsx 推上 GitHub 後顯示在這裡。</div></div>';
   var hd=t.head, g=function(r,k){var i=hd.indexOf(k);return i<0?'':r[i]};
   var per=g(t.rows[0],'資料期間'); if(per) h+='<div class="note" style="margin-top:0">資料期間：'+esc(per)+'（整段投放期間，跟投廣週報的週期分開算）</div>';
   var money=function(v){return /^-?\d+(\.\d+)?$/.test(v)?'$'+num(v):(v||'—')};
-  h+='<table><tr><th>平台｜廣告活動</th><th>結果</th><th>勝出素材</th><th>對手</th><th>差距</th><th>說明</th></tr>';
+  var pick=function(name){ var a=(d.bonus||{}).abDetail; if(!a) return null; var H=a.head; return a.rows.filter(function(x){return x[H.indexOf('素材')]===name})[0]&&(function(x){return {buy:x[H.indexOf('購買數')],spend:x[H.indexOf('花費（未稅）')]}})(a.rows.filter(function(x){return x[H.indexOf('素材')]===name})[0]); };
+  var cell=function(name,cpa,win){ if(!name||name==='—') return '—'; var p=pick(name), buy=p?p.buy:''; return '<div style="white-space:nowrap">'+(win?'<b>':'')+esc(name)+(win?'</b>':'')+'</div><div class="muted" style="font-size:12px">CPA '+(/^-?\d/.test(cpa)?money(cpa):'—')+(buy!==''?'｜購買 '+esc(buy)+' 筆':'')+(p&&p.spend?'｜花費 '+money(String(Math.round(Number(p.spend)))):'')+'</div>'; };
+  var gap=function(r,res){ var w=pick(g(r,'勝出素材')), l=pick(g(r,'對手素材')); var wb=w?Number(w.buy):NaN, lb=l?Number(l.buy):NaN;
+    var wc=Number(g(r,'勝出 CPA')), lc=Number(g(r,'對手 CPA'));
+    var vs='（'+wb+' vs '+lb+' 筆）';
+    if(res==='勝出') return (lb===0?'對手 0 購買':'每筆省 $'+num(String(Math.round(lc-wc))))+vs;
+    if(res==='再觀察') return (lb===0?'購買太少':'購買數太接近')+vs;
+    return esc(g(r,'CPA 差距')||'—'); };
+  h+='<table><tr><th>平台｜廣告活動</th><th>結果</th><th>較好的素材</th><th>對手</th><th>差在哪</th></tr>';
   t.rows.forEach(function(r){
     var res=g(r,'結果'), cls=res==='勝出'?'ok':res==='再觀察'?'warn':'';
-    var win=g(r,'勝出素材'), lose=g(r,'對手素材');
-    h+='<tr><td>'+esc(g(r,'平台'))+'<div class="muted" style="font-size:12px">'+esc(g(r,'廣告活動'))+'｜'+esc(g(r,'比較期間'))+'（'+esc(g(r,'同時期天數'))+' 天）</div></td>'+
+    h+='<tr><td>'+esc(g(r,'平台'))+'<div class="muted" style="font-size:12px">'+esc(g(r,'廣告活動'))+'｜同時期 '+esc(g(r,'同時期天數'))+' 天</div></td>'+
        '<td style="white-space:nowrap"><span class="badge '+cls+'">'+esc(res)+'</span></td>'+
-       '<td>'+(win&&win!=='—'?'<b>'+esc(win)+'</b><div class="muted" style="font-size:12px">CPA '+money(g(r,'勝出 CPA'))+'｜ROAS '+esc(g(r,'勝出 ROAS'))+'</div>':'—')+'</td>'+
-       '<td>'+(lose&&lose!=='—'?esc(lose)+'<div class="muted" style="font-size:12px">CPA '+money(g(r,'對手 CPA'))+'｜ROAS '+esc(g(r,'對手 ROAS'))+'</div>':'—')+'</td>'+
-       '<td style="white-space:nowrap">'+esc(g(r,'CPA 差距')||'—')+'</td><td>'+esc(g(r,'說明'))+'</td></tr>';
+       '<td>'+cell(g(r,'勝出素材'),g(r,'勝出 CPA'),true)+'</td><td>'+cell(g(r,'對手素材'),g(r,'對手 CPA'),false)+'</td>'+
+       '<td style="white-space:nowrap">'+gap(r,res)+'</td></tr>';
   });
   h+='</table>';
-  var a=(d.bonus||{}).abDetail;
-  if(a&&a.rows.length){
-    var ak=['平台','廣告活動','排名','素材','花費（未稅）','購買數','CPA','ROAS','點擊率'].filter(function(k){return a.head.indexOf(k)>=0});
-    h+='<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--brand)">看每支素材的數字</summary><table style="margin-top:8px"><tr>'+ak.map(function(k){return '<th>'+esc(k)+'</th>'}).join('')+'</tr>';
-    a.rows.forEach(function(r){ h+='<tr>'+ak.map(function(k){var v=r[a.head.indexOf(k)]||''; if(/花費|^CPA$/.test(k)) v=v===''||v==='nan'?'—':money(String(Math.round(Number(v)))); return '<td>'+esc(v)+'</td>'}).join('')+'</tr>'; });
-    h+='</table></details>';
-  }
-  return h+'<div class="note">「勝出」＝兩支 CPA 若其實一樣，購買數會照花費比例分；差到純靠運氣不太可能（p &lt; 0.05）才算勝出，否則標「再觀察」。加好友廣告看好友數，不比 CPA（R35）。本區只當素材參考，預算調整以投廣週報建議為準（R32）。</div></div>';
+  return h+'<div class="note">判定方式：比較同時期的 CPA，低者較佳。<b>勝出</b>＝差距經統計檢定達顯著（p &lt; 0.05）；<b>再觀察</b>＝未達顯著，需累積更多資料再判斷。加好友廣告以好友數評估，不列入比較（R35）。<br>用途：勝出素材作為下月提案與新素材測試參考（R38）；預算調整仍以投廣週報建議為準（R32）。</div></div>';
 }
 function scaleBlock(d){
   var h='<h2>📈 加碼追蹤 <small>R32 加碼後至少觀察 48 小時｜R33 加碼後連續兩天 CPA 高於整體平均 → 回原預算</small></h2><div class="sec">';
   if(d.scale&&d.scale.rows.length){
-    var hd=d.scale.head, si=hd.indexOf('狀態');
-    h+='<table><tr>'+hd.map(function(x){return '<th>'+esc(x)+'</th>'}).join('')+'</tr>';
-    d.scale.rows.forEach(function(r){ h+='<tr>'+r.map(function(c,i){
-      var cls=c==='回原預算'?'bad':c==='維持加碼'?'ok':'warn';
-      return '<td>'+(i===si?'<span class="badge '+cls+'">'+esc(c)+'</span>':esc(c))+'</td>'}).join('')+'</tr>'; });
-    h+='</table><div class="note">每天由 Python（scale_monitor.py）判斷，網頁從 GitHub 讀入「加碼追蹤」分頁（R33：加碼後連續兩天 CPA 高於整體平均就回原預算）</div>';
+    var hd=d.scale.head, si=hd.indexOf('狀態'), di=hd.indexOf('每日 CPA'), ni=hd.indexOf('說明');
+    var lab=function(x){ return x==='每日 CPA'?'加碼後每日 CPA（這支 vs 當天平均）':x==='說明'?'判斷':x; };
+    h+='<table class="scale-table"><tr>'+hd.map(function(x){return '<th style="white-space:nowrap">'+esc(lab(x))+'</th>'}).join('')+'</tr>';
+    d.scale.rows.forEach(function(r){
+      var days=String(di>=0?r[di]:'').split(/[；;]/).map(function(t){ var m=t.match(/(\d+\/\d+)\s*CPA\s*\$([\d,]+)（平均\s*\$([\d,]+)）/); return m?{d:m[1],c:Number(m[2].replace(/,/g,'')),a:Number(m[3].replace(/,/g,''))}:null; }).filter(Boolean);
+      var over=days.filter(function(x){return x.c>x.a}), run=0, best=0; days.forEach(function(x){ run=x.c>x.a?run+1:0; best=Math.max(best,run); });
+      var verdict=!days.length?(ni>=0?r[ni]:''):(best>=2?'連續兩天高於平均 → 回原預算':(over.length?over.map(function(x){return x.d}).join('、')+' 高於平均，未連續兩天 → 維持':'每天都低於平均 → 維持'));
+      h+='<tr>'+r.map(function(c,i){
+        if(i===si){ var cls=c==='回原預算'?'bad':c==='維持加碼'?'ok':'warn'; return '<td style="white-space:nowrap"><span class="badge '+cls+'">'+esc(c)+'</span></td>'; }
+        if(i===di&&days.length) return '<td>'+days.map(function(x){ return '<div style="white-space:nowrap'+(x.c>x.a?';color:var(--bad);font-weight:600':'')+'">'+x.d+'　這支 $'+x.c.toLocaleString()+'　｜　平均 $'+x.a.toLocaleString()+(x.c>x.a?' ▲':'')+'</div>'; }).join('')+'</td>';
+        if(i===ni) return '<td>'+esc(verdict)+'</td>';
+        return '<td style="white-space:nowrap">'+esc(c)+'</td>'; }).join('')+'</tr>'; });
+    h+='</table><div class="note">「平均」＝當天所有導購素材的平均 CPA；這支比平均高就標紅字 ▲；連續兩天高於平均就回原預算（逐字稿 8:45）。每天由 Python（scale_monitor.py）判斷，網頁從 GitHub 讀入「加碼追蹤」分頁</div>';
   } else {
     var dec=d.decisions||{}, list=Object.keys(dec).map(function(k){return dec[k]}).filter(function(x){return x.decision==='採納'&&/加碼/.test(x.suggestion)});
     if(list.length){
@@ -965,7 +989,7 @@ function materialSuggestionCards(rows,week){
   var nameAt=headings.indexOf('素材'), platformAt=headings.indexOf('平台'), roasAt=headings.indexOf('ROAS');
   var ordered=detail.slice().sort(function(a,b){return String(b[nameAt]||'').length-String(a[nameAt]||'').length;});
   var overall=(week.overall||[]).find(function(r){return /\bROAS\b/i.test(r.name||'');});
-  return '<h3 class="sub-h">新增素材建議 <small>R28</small></h3><div class="material-suggestions">'+rows.map(function(row){
+  return '<h3 class="sub-h">新增素材建議 <small>R28｜AI 建議，行銷看過再改</small></h3><div class="material-suggestions">'+rows.map(function(row){
     var original=String(row[1]||'').trim(), advice=original, name='', platform='', evidence='';
     var matches=ordered.filter(function(item){
       var label=String(item[nameAt]||'');
