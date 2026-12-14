@@ -121,12 +121,23 @@ def main():
     plat["上週 ROAS"] = plat["platform"].map(plat_prev["roas"])
     plat["上週 CPA"] = plat["platform"].map(plat_prev["cpa"])
     plat = plat.sort_values("roas", ascending=False)
-    # 承接預算的平台要有量：購買數達加碼門檻者中 ROAS 最高（量太小的平台加預算未必放得大）
-    big = plat[plat["purchases"] >= rules["scale_min_purchases"]]
-    best = (big if len(big) else plat).iloc[0]
+    # 承接預算的平台只照逐字稿 8:45 加碼條件：CPA 低於整體、ROAS 高於整體、購買 ≥ 門檻
+    ups = plat[(plat["cpa"] < ow["cpa"]) & (plat["roas"] > ow["roas"]) & (plat["purchases"] >= rules["scale_min_purchases"])]
+    # 挪出預算：逐字稿 7:19、7:50 要求要有建議但沒給標準，ROAS < 門檻為 AI 建議（行銷可在 rules.toml 調整）
     weak = plat[plat["roas"] < rules["pause_roas"]]
-    budget_moves = [f"{r.platform} ROAS {r.roas:.2f} < {rules['pause_roas']:.0f}，建議把預算挪到 {best.platform}（ROAS {best.roas:.2f}）"
-                    for r in weak.itertuples()] or ["各平台 ROAS 皆 ≥ 1，本週不建議跨平台挪預算"]
+    up_names = "、".join(ups["platform"])
+    up_txt = (f"可小幅加碼 {rules['scale_pct']}，至少觀察 {rules['scale_observe_hours']} 小時；"
+              f"加碼後若連續兩天 CPA 高於整體平均，回到原本預算")
+    if len(weak) and len(ups):
+        budget_moves = [f"{r.platform} ROAS {r.roas:.2f} < {rules['pause_roas']:g}（AI 建議門檻），建議把預算挪到 {up_names}（符合加碼條件，{up_txt}）"
+                        for r in weak.itertuples()]
+    elif len(ups):
+        budget_moves = [f"沒有 ROAS < {rules['pause_roas']:g} 的平台，不挪出預算；{up_names} 符合加碼條件，{up_txt}"]
+    elif len(weak):
+        budget_moves = [f"{r.platform} ROAS {r.roas:.2f} < {rules['pause_roas']:g}（AI 建議門檻），建議挪出預算；沒有平台符合加碼條件，暫不加碼"
+                        for r in weak.itertuples()]
+    else:
+        budget_moves = ["沒有平台需要挪出預算，也沒有平台符合加碼條件，各平台維持"]
 
     # ---------- 3. 每支素材標籤（R30–R35）----------
     cur = summarize(W, ["key", "platform", "ad"])
@@ -162,10 +173,10 @@ def main():
 
     pause_floor = rules["pause_roas"]
     watch_spend = rules["watch_spend"]
-    review = (f"下週若 ROAS < {pause_floor:g}，列暫停候選。若 CPA 低於導購整體、"
+    review = (f"下週若 ROAS < {pause_floor:g}，列暫停候選（AI 建議）。若 CPA 低於導購整體、"
               f"ROAS 高於導購整體且購買 ≥ {rules['scale_min_purchases']} 筆，列加碼候選。")
-    retest = (f"完成改版並驗證購買追蹤後，以小額重測。花費達 {fmt_money(watch_spend)} 仍無購買，"
-              f"停止測試並查追蹤。達到同一花費門檻且已有購買時，ROAS 達 {pause_floor:g} 才維持測試預算，低於門檻則停止。")
+    retest = (f"改版並確認追蹤後，小額重測。"
+              f"重測花費達 {fmt_money(watch_spend)} 仍 0 購買，或 ROAS < {pause_floor:g} → 停止（AI 建議）。")
 
     def action(r):
         cpa = fmt_money(r.cpa) if r.cpa == r.cpa else "—"
@@ -173,21 +184,21 @@ def main():
             return "維持", f"看好友加入數：{r.friends:.0f} 人，每人 {fmt_money(r.spend / max(r.friends, 1))}。下週若好友加入數下降且每位好友成本上升，先檢查受眾及加好友流程，再決定是否減量（R35）。"
         if r.標籤 == "需觀察":
             extra = f"；有 {r.checkout:.0f} 次開始結帳卻 0 購買，先檢查追蹤設定與優惠碼" if r.checkout > 0 else ""
-            return "需觀察", f"新投放，花費 {fmt_money(r.spend)} 仍 0 購買，列需觀察，不代表素材有問題（R31）{extra}。確認追蹤後，下一次檢視若仍無購買，先暫停測試。若已有購買，改依導購門檻評估。"
+            return "需觀察", f"花費 {fmt_money(r.spend)} 仍 0 購買，不代表素材有問題（R31）{extra}。確認追蹤後，下一次檢視若仍無購買，先暫停測試（AI 建議）。若已有購買，改依導購門檻評估。"
         if r.標籤 == "新投放":
-            return "新投放", f"新投放，不與上週比較（R30）；本週購買 {r.purchases:.0f}、ROAS {r.roas:.2f}。若花費達 {fmt_money(watch_spend)} 仍無購買，列需觀察。{review}"
+            return "新投放", f"上週沒投，不與上週比較（R30）。若花費達 {fmt_money(watch_spend)} 仍無購買，列需觀察。{review}"
         if r.標籤 == "符合加碼":
             basis = (f"CPA {cpa} 低於整體 {fmt_money(avg_cpa)}、ROAS {r.roas:.2f} 高於整體 {avg_roas:.2f}、"
                      f"購買 {r.purchases:.0f} 筆 ≥ {rules['scale_min_purchases']}")
             if r.key in pick_scale:
-                return "加碼", (f"{basis}。預算 +{rules['scale_pct']}，至少觀察 {rules['scale_observe_hours']} 小時；"
-                              f"之後若連續兩天 CPA 高於整體平均，回到原預算（R32、R33）")
+                return "加碼", (f"{basis}。預算 +{rules['scale_pct']}，至少觀察 {rules['scale_observe_hours']} 小時。"
+                              f"連續兩天 CPA 高於整體平均 → 回原預算（R32、R33）")
             return "維持（排下週加碼）", f"{basis}；受每週調整上限 {budget} 支限制，本週先維持（R34）。下週重新評估，仍符合加碼條件且有調整名額才加碼。{review}"
         if r.標籤 == "暫停候選":
             if r.key in pick_pause:
-                return "暫停", (f"ROAS {r.roas:.2f} < {rules['pause_roas']:.0f}，花費 {fmt_money(r.spend)} 只帶來 "
+                return "暫停", (f"ROAS {r.roas:.2f} < {rules['pause_roas']:g}（AI 建議門檻），花費 {fmt_money(r.spend)} 只帶來 "
                               f"{r.purchases:.0f} 筆購買，為本週最浪費的一支；{retest}")
-            return "維持（排下週暫停）", f"ROAS {r.roas:.2f} < {rules['pause_roas']:.0f}；受每週調整上限限制，下週若仍低於門檻且有調整名額，再暫停。若達門檻，維持並重新評估。"
+            return "維持（排下週暫停）", f"ROAS {r.roas:.2f} < {rules['pause_roas']:g}（AI 建議門檻）；受每週調整上限限制，下週若仍低於門檻且有調整名額，再暫停。若達門檻，維持並重新評估。"
         return "維持", f"CPA {cpa}、ROAS {r.roas:.2f}，未達加碼或暫停條件。{review}"
 
     cur[["建議", "數據依據與條件"]] = cur.apply(lambda r: pd.Series(action(r)), axis=1)

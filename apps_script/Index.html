@@ -54,10 +54,16 @@
   .muted{color:var(--mute)}.err{background:var(--badbg);color:var(--bad);padding:10px 14px;border-radius:8px;margin-bottom:14px}
   .sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px;overflow-x:auto}
   .sec table td,.sec table th{font-size:13px}
+  .sec .split-wrap{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}.sec .split-overall{width:auto;flex:0 0 auto}.sec .split-plat{flex:1 1 520px;width:auto;border-left:2px solid var(--line);padding-left:4px}
   .sec .sub-h{font-weight:700;margin:14px 0 6px;color:var(--brand);font-size:14px}
   .note{color:var(--mute);font-size:12.5px;margin:6px 0}
   .badge{display:inline-block;padding:1px 10px;border-radius:99px;font-size:12px;white-space:nowrap}
-  .badge.ok{background:var(--okbg);color:var(--ok)}.badge.warn{background:var(--warnbg);color:var(--warn)}.badge.bad{background:var(--badbg);color:var(--bad)}.badge.info{background:#eef2f7;color:#4a6584}
+  .badge.ok{background:var(--okbg);color:var(--ok)}.badge.warn{background:var(--warnbg);color:var(--warn)}.badge.bad{background:var(--badbg);color:var(--bad)}.badge.info{background:#eef2f7;color:#4a6584}.sec .tag-rules{margin:4px 0 8px}.sec .tag-rules summary{cursor:pointer;color:var(--mute);font-size:12px}
+  .sec .tag-legend{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.6;color:var(--ink);background:#faf8f6;border-radius:8px;padding:8px 12px;margin:6px 0}.sec .tag-legend .legend-k{flex:0 0 auto;font-weight:700;color:var(--ink);min-width:3.5em}
+  .badge.keep{background:#efebe7;color:var(--mute)}.verdict-why{color:var(--mute);font-size:12px}
+  .sec tr.grp td{background:#faf8f6;border-bottom:none;padding-top:12px}.sec .grp>td>b{margin-left:4px}.sec .grp-rule{color:var(--mute);font-size:12px;line-height:1.7;margin:4px 0 0;padding-left:18px}.sec .grp-rule b{color:var(--ink);font-weight:600}.sec .rule-arrow{margin:0 6px}
+  .sec .grp-src{color:var(--mute);font-size:12px;margin-left:6px}.sec .dec-basis{line-height:1.6}.sec .bl{line-height:1.6}
+  .badge.new{background:#f3e9ee;color:var(--brand)}
   .charts{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}.charts img{max-width:100%;border:1px solid var(--line);border-radius:8px}
   header button:disabled{opacity:.6;cursor:wait}
   .act-box{margin-top:12px;padding:12px;border:1px dashed var(--brand);border-radius:10px;background:#fbf7f8}
@@ -80,6 +86,7 @@
   .report-table .report-platform{white-space:nowrap}
   .report-table .report-material{min-width:115px}
   .report-table .report-explanation{min-width:230px}
+  .report-table .report-col{min-width:150px;line-height:1.55}.report-table th{white-space:nowrap}
   .report-lines{display:grid;gap:6px;line-height:1.55}
   .report-line{display:grid;grid-template-columns:4.5em minmax(0,1fr);gap:6px}
   .report-line b{color:var(--mute);font-size:12px}
@@ -455,8 +462,17 @@ function kpiTile(l,v,diff){
   return '<div class="kpi"><div class="l">'+esc(l)+'</div><div class="v">'+esc(v)+'</div></div>';
 }
 function badge(t){
-  var c=/暫停|🔴|退回/.test(t)?'bad':/加碼|🟢|通過/.test(t)?'ok':/觀察|🟡/.test(t)?'warn':/另計|👥/.test(t)?'info':'';
+  var c=/暫停|🔴|退回/.test(t)?'bad':/加碼|🟢|通過/.test(t)?'ok':/觀察|🟡/.test(t)?'warn':/另計|👥/.test(t)?'info':/新投放|🆕/.test(t)?'new':'';
   return c?'<span class="badge '+c+'">'+esc(t)+'</span>':esc(t);
+}
+function splitTable(hd,rows,dashCol,cls){
+  var keep=hd.map(function(_,i){return i}).filter(function(i){return hd[i]||rows.some(function(b){return b[i]})});
+  var dc=dashCol?hd.indexOf(dashCol):-1;
+  var t='<table class="split-table'+(cls?' '+cls:'')+'"><tr>'+keep.map(function(i){return '<th>'+esc(hd[i]||'')+'</th>'}).join('')+'</tr>';
+  rows.filter(function(b){return b[0];}).forEach(function(b){
+    t+='<tr>'+keep.map(function(i){var c=b[i]||''; if(i===dc&&!c) return '<td class="muted">—</td>'; if(i===dc){ var mv=String(c).match(/^(加碼|維持|挪出預算)：(.*)$/); if(mv) return '<td><span class="badge '+(mv[1]==='加碼'?'ok':mv[1]==='維持'?'keep':'bad')+'">'+esc(mv[1])+'</span> <span class="verdict-why">'+esc(mv[2])+'</span></td>'; } return '<td>'+(i===0?badge(c):esc(c))+'</td>';}).join('')+'</tr>';
+  });
+  return t+'</table>';
 }
 function colsWithData(rows,from){
   // 從表頭列往下到下一個單格列為止，只保留有內容的欄
@@ -485,6 +501,18 @@ k.orig=(function(){var i=-1; head.forEach(function(n,j){if(i<0&&/數據依據/.t
 }
 /* A-8（R28）：調整建議的說明文字，AI 先寫、行銷看過再改；改過的文字存在「投放決策紀錄」 */
 function curDec(x,head,r){var g=function(n){var i=head.indexOf(n);return i>=0?(r[i]||''):''};return (DATA&&DATA.decisions||{})[weekOf(x)+'|'+g('平台')+'|'+g('素材')]||null;}
+/* 說明拆成三欄（目前狀況／後續處理／判斷條件），標籤只出現在表頭一次 */
+var REPORT_COLS=['目前狀況','後續處理','判斷條件'];
+function reportCols(value){
+  var g={目前狀況:[],後續處理:[],判斷條件:[]};
+  var parts=String(value||'').trim().match(/[^。；]+[。；]?|[。；]/g)||[];
+  parts.forEach(function(part,i){
+    part=part.trim(); if(!part) return;
+    var k=i===0||/^本週/.test(part)?'目前狀況':/^(?:若|如果|下週若|達到|花費達|之後若|下一次|有購買|已有購買|回到|低於)/.test(part)?'判斷條件':'後續處理';
+    g[k].push(part);
+  });
+  return g;
+}
 function reportLines(value, firstLabel){
   var text=String(value||'').trim();
   if(!text) return '';
@@ -504,14 +532,21 @@ function reportLines(value, firstLabel){
 function sugHtml(orig,text){
   return reportLines(text||orig,'數據依據')+(text?'<details class="report-edit"><summary>查看 AI 原文</summary>'+reportLines(orig,'數據依據')+'</details>':'');
 }
-function sugText(idx){var k=DK[idx], cur=(DATA.decisions||{})[k.week+'|'+k.platform+'|'+k.ad]; return sugHtml(k.orig,cur&&cur.text);}
+/* 調整建議依「暫停／加碼」分組：同組相同的後續處理與判斷條件寫在組標題，每支只留數據依據 */
+var BASIS_ONLY={};
+function grpRule(t){ var p=String(t||'').match(/[^。；]+[。；]?/g)||[]; p=p.map(function(x){return x.replace(/[。；]$/,'').trim();}).filter(String);
+  return '<ul class="grp-rule">'+p.map(function(x){ var m=x.match(/^(.*?)\s*→\s*(.*)$/); return '<li>'+(m?'<span class="rule-if">'+esc(m[1])+'</span><span class="rule-arrow">→</span><b>'+esc(m[2])+'</b>':esc(x))+'</li>'; }).join('')+'</ul>'; }
+function sugParts(t){ var p=String(t||'').trim().match(/[^。；]+[。；]?|[。；]/g)||[]; p=p.map(function(x){return x.trim()}).filter(String); return {basis:(p[0]||'').replace(/；$/,''), rest:p.slice(1).join(' ')}; }
+function bulletLines(t,re){ var p=String(t||'').split(re).map(function(x){return x.replace(/[。]$/,'').trim();}).filter(String); return p.length<2?esc(String(t||'')):p.map(function(x){return '<div class="bl">・'+esc(x)+'</div>';}).join(''); }
+function basisHtml(orig,text){ return '<div class="dec-basis">'+bulletLines(sugParts(text||orig).basis,/[、，；]/)+'</div>'+(text?'<details class="report-edit"><summary>查看 AI 原文</summary>'+reportLines(orig,'數據依據')+'</details>':''); }
+function sugText(idx){var k=DK[idx], cur=(DATA.decisions||{})[k.week+'|'+k.platform+'|'+k.ad]; return BASIS_ONLY[idx]?basisHtml(k.orig,cur&&cur.text):sugHtml(k.orig,cur&&cur.text);}
 function sugEdited(idx){var k=DK[idx], el=document.getElementById('dx-'+idx); if(!el) return (k&&k.text)||''; var v=String(el.value||'').trim(); return v&&v!==String(k.orig||'').trim()?v:'';}
 function decideButtons(idx){
   var k=DK[idx];
   return (k&&k.boost?'<div style="display:flex;gap:4px;margin-bottom:4px"><input id="bf-'+idx+'" class="dn" style="margin:0" placeholder="原預算" oninput="suggestBudget('+idx+')">'+
-     '<input id="bt-'+idx+'" class="dn" style="margin:0" placeholder="新預算"></div><div class="muted" style="font-size:11px;margin-bottom:4px" id="bs-'+idx+'">加碼 10–15%（R32）</div>':'')+
-    '<details class="report-edit"><summary>編輯建議文字</summary><textarea aria-label="建議文字" id="dx-'+idx+'" class="ta" style="min-height:72px;margin-bottom:4px">'+esc(k?(k.text||k.orig):'')+'</textarea></details>'+
-'<input id="dn-'+idx+'" class="dn" placeholder="說明（可不填）">'+
+     '<input id="bt-'+idx+'" class="dn" style="margin:0" placeholder="新預算"></div><div class="muted" style="font-size:11px;margin-bottom:4px" id="bs-'+idx+'"></div>':'')+
+    '<details class="report-edit"><summary>修改建議或加註說明</summary><textarea aria-label="建議文字" id="dx-'+idx+'" class="ta" style="min-height:72px;margin-bottom:4px">'+esc(k?(k.text||k.orig):'')+'</textarea>'+
+'<input id="dn-'+idx+'" class="dn" placeholder="說明（可不填）"></details>'+
     '<button class="btn-s ok" onclick="decide('+idx+',\'採納\')">採納</button> '+
     '<button class="btn-s" onclick="decide('+idx+',\'不採納\')">不採納</button>'+
     '<div class="muted dm" id="dm-'+idx+'"></div>';
@@ -956,10 +991,12 @@ function materialSuggestionCards(rows,week){
 }
 function section(x){
   var h='<h2>'+esc(x.title)+' <small>'+esc(x.note)+'</small></h2><div class="sec">';
-  var head=null, open=false, keep=[], decideTbl=false, reportTbl=false, skip=false;
+  var head=null, open=false, keep=[], decideTbl=false, reportTbl=false, skip=false, decGroups={}, decSeen={};
   var close=function(){ if(open){h+='</table>';open=false;} };
   var materialEnd=-1;
+  var legOpen=false;
   x.rows.forEach(function(r,index){
+    if(legOpen&&!/^(👀 需觀察|🆕 新投放)：/.test(r[0]||'')){ h+='</details>'; legOpen=false; }
     if(index<materialEnd) return;
     if(/^建議新增素材與測試方向/.test(r[0]||'')&&(x.rows[index+1]||[])[1]==='建議內容'){
       var first=index+2, last=first;
@@ -971,28 +1008,56 @@ function section(x){
         return;
       }
     }
+    if(r[0]==='整體（導購）'&&r.indexOf('平台')>0){
+      // 整體（本週 vs 上週）和各平台比較原本並排在同一張表，網頁拆成兩張；判讀空白顯示「—」
+      var pc=r.indexOf('平台'), endAt=index+1;
+      while(endAt<x.rows.length&&x.rows[endAt].filter(String).length>1) endAt++;
+      var body=x.rows.slice(index+1,endAt);
+      materialEnd=endAt; close(); head=null; skip=false;
+      h+='<div class="split-wrap">'+splitTable(r.slice(0,pc),body.map(function(b){return b.slice(0,pc);}),null,'split-overall');
+      h+=splitTable(r.slice(pc),body.map(function(b){return b.slice(pc);}),'判讀','split-plat')+'</div>';
+      return;
+    }
     var filled=r.filter(String).length;
     if(filled===1&&r[0]){ close(); head=null; skip=MGR&&/新投放|需觀察|本週一到今天/.test(r[0]); if(skip) return;
+      var lg=String(r[0]).match(/^(👀 需觀察|🆕 新投放)：([\s\S]*)$/); if(lg){ if(!legOpen){ h+='<details class="tag-rules"><summary>標籤規則說明</summary>'; legOpen=true; } h+='<div class="tag-legend"><b class="legend-k">'+esc(lg[1].replace(/^\S+\s*/,''))+'</b><span>'+esc(lg[2])+'</span></div>'; return; }
       h+= r[0].length<=40&&!/[。；]/.test(r[0]) ? '<div class="sub-h">'+esc(r[0])+'</div>' : '<div class="note">'+esc(r[0])+'</div>'; return; }
     if(skip) return;
 if(!head&&MGR&&r[0]==='建議'){ var wk=weekOf(x), anyDec=Object.keys((DATA&&DATA.decisions)||{}).some(function(k){return k.indexOf(wk+'|')===0}); if(!anyDec){ h+='<div class="note">行銷尚未確認本週調整建議；確認後才會顯示在這裡（逐字稿 7:50：AI 先寫好，行銷看過再改）</div>'; skip=true; return; } }
 if(!head){ head=r; close(); keep=colsWithData(x.rows,x.rows.indexOf(r));
       decideTbl=(r[0]==='建議');
+      decGroups={}; decSeen={};
+      if(decideTbl){
+        var bi=-1, ri=r.indexOf('規則'); r.forEach(function(n,j){ if(bi<0&&/數據依據/.test(n)) bi=j; });
+        for(var q=x.rows.indexOf(r)+1;q<x.rows.length&&x.rows[q].filter(String).length>1;q++){
+          var rr=x.rows[q], tg=rr[0]||''; if(MGR&&(/^👥/.test(tg)||!curDec(x,r,rr))) continue;
+          var cdq=curDec(x,r,rr), txt=(cdq&&cdq.text)||rr[bi]||'', g=decGroups[tg]||(decGroups[tg]={n:0,rests:[],rule:[]});
+          g.n++; g.rests.push(sugParts(txt).rest); var rv=ri>=0?(rr[ri]||''):''; if(rv&&g.rule.indexOf(rv)<0) g.rule.push(rv);
+        }
+        Object.keys(decGroups).forEach(function(t){ var g=decGroups[t]; g.shared=!/^👥/.test(t)&&g.rests.length&&g.rests.every(function(z){return z&&z===g.rests[0];})?g.rests[0]:''; });
+        keep=keep.filter(function(i){ return i!==0&&r[i]!=='規則'; });
+      }
       reportTbl=decideTbl||(r.indexOf('素材')>=0&&r.indexOf('標籤')>=0&&r.indexOf('說明')>=0);
       h+='<table'+(reportTbl?' class="report-table"':'')+'><tr>'+keep.map(function(i){
         var label=r[i]||'';
-        if(reportTbl&&/數據依據/.test(label)) return '<th class="report-explanation">依據與執行條件</th>';
+        if(reportTbl&&/數據依據/.test(label)) return '<th class="report-explanation">'+(decideTbl?'數據依據':'依據與執行條件')+'</th>';
+        if(reportTbl&&label==='說明') return REPORT_COLS.map(function(k){return '<th class="report-col">'+k+'</th>';}).join('');
         return '<th>'+esc(label)+'</th>';
       }).join('')+(decideTbl?'<th>行銷決定（R28）</th>':'')+'</tr>'; open=true; return; }
     if(MGR&&decideTbl&&(/^👥/.test(r[0]||'')||!curDec(x,head,r))) return;
+var gm=String(r[0]||'').match(/^(👀 需觀察|🆕 新投放) (\d+) 支$/); if(gm){ h+='<tr class="grp"><td colspan="'+keep.length+'">'+badge(gm[1])+' <b>'+gm[2]+' 支</b>'+grpRule(r[1])+'</td></tr>'; return; }
+if(decideTbl&&!decSeen[r[0]]){ decSeen[r[0]]=1; var dg=decGroups[r[0]]||{n:1,rule:[]};
+  h+='<tr class="grp"><td colspan="'+(keep.length+1)+'">'+badge(r[0])+(/^👥/.test(r[0]||'')?'':' <b>'+dg.n+' 支</b>')+(dg.rule.length?' <span class="grp-src">'+esc(dg.rule.join('、'))+'</span>':'')+(dg.shared?grpRule(dg.shared):'')+'</td></tr>'; }
 var di=(decideTbl&&!/^👥/.test(r[0]||''))?DK.push({})-1:-1;
+if(di>=0&&(decGroups[r[0]]||{}).shared) BASIS_ONLY[di]=1;
     h+='<tr>'+keep.map(function(i){
       var c=r[i]||'', label=head[i]||'';
       if(di>=0&&/數據依據/.test(label)){
         var cd=curDec(x,head,r);
-        return '<td class="report-explanation" id="dt-'+di+'">'+sugHtml(c,cd&&cd.text)+'</td>';
+        return '<td class="report-explanation" id="dt-'+di+'">'+(BASIS_ONLY[di]?basisHtml(c,cd&&cd.text):sugHtml(c,cd&&cd.text))+'</td>';
       }
-      if(reportTbl&&label==='說明') return '<td class="report-explanation">'+reportLines(c,'目前狀況')+'</td>';
+      if(reportTbl&&label==='說明'){ var rg=reportCols(c); return REPORT_COLS.map(function(k){ return rg[k].length?'<td class="report-col">'+esc(rg[k].join(' '))+'</td>':'<td class="report-col muted">—</td>'; }).join(''); }
+      if(label==='備註'&&c&&c!=='—') return '<td>'+bulletLines(c,/[，；]/)+'</td>';
       var cls=reportTbl&&label==='平台'?' class="report-platform"':reportTbl&&label==='素材'?' class="report-material"':'';
       return '<td'+cls+'>'+(i===0?badge(c):esc(c))+'</td>';
     }).join('')+(decideTbl?'<td style="min-width:200px">'+(di<0?'<span class="muted" style="font-size:12px">看好友加入數，不調整預算（R35）</span>':decideCell(x,head,r,di))+'</td>':'')+'</tr>';
@@ -1352,6 +1417,33 @@ function reopen(d,id){ var y=window.scrollY; render(d); var i=d.campaigns.map(fu
 function row(k,v,raw){return '<div>'+esc(k)+'</div><div>'+(raw?v:esc(v||'—'))+'</div>'}
 applyZoom();
 load(false,false);
+
+/* R 編號 → 逐字稿時間（對照「解題計畫書」第二節），只改網頁顯示，試算表與 Python 保留 R 編號 */
+var R_TIME={"R01": "0:55", "R02": "1:10", "R03": "1:44", "R04": "1:44、2:09", "R05": "2:22", "R06": "2:45", "R07": "2:57", "R08": "3:12", "R09": "1:44", "R10": "3:28", "R11": "3:28", "R12": "4:01", "R13": "4:01、4:47", "R14": "4:27、4:47", "R15": "4:47", "R16": "5:06", "R17": "10:50", "R18": "5:29", "R19": "5:29", "R20": "5:57", "R21": "6:18", "R22": "6:18", "R23": "6:18", "R24": "6:18", "R25": "5:57、10:50", "R26": "6:47", "R27": "7:19", "R28": "7:50", "R29": "8:13", "R30": "8:27", "R31": "8:27", "R32": "8:45", "R33": "8:45", "R34": "9:09", "R35": "9:16", "R36": "9:39", "R37": "9:39", "R38": "10:34、11:06"};
+function rMin(t){var p=t.split(':');return (+p[0])*60+(+p[1]);}
+function rTimeText(s){
+  return String(s).replace(/R\d{2}(?:\s*[–\-~／/、,]\s*R\d{2})*/g,function(m){
+    var codes=m.match(/R\d{2}/g), times=[];
+    if(/[–\-~]/.test(m)&&codes.length===2){
+      var a=+codes[0].slice(1), b=+codes[1].slice(1), all=[];
+      for(var i=a;i<=b;i++){var k='R'+(i<10?'0':'')+i; if(R_TIME[k]) R_TIME[k].split('、').forEach(function(t){all.push(t.trim());});}
+      if(!all.length) return m;
+      all.sort(function(x,y){return rMin(x)-rMin(y);});
+      return '逐字稿 '+all[0]+'–'+all[all.length-1];
+    }
+    codes.forEach(function(c){(R_TIME[c]||'').split('、').forEach(function(t){t=t.trim(); if(t&&times.indexOf(t)<0) times.push(t);});});
+    if(!times.length) return m;
+    times.sort(function(x,y){return rMin(x)-rMin(y);});
+    return '逐字稿 '+times.join('、');
+  }).replace(/逐字稿\s*逐字稿/g,'逐字稿');
+}
+function rTimeWalk(root){
+  if(!root) return;
+  if(root.nodeType===3){ if(/R\d{2}/.test(root.nodeValue)){ var p=root.parentNode; if(p&&!/^(TEXTAREA|INPUT|SCRIPT|STYLE)$/.test(p.nodeName)) root.nodeValue=rTimeText(root.nodeValue);} return; }
+  if(root.nodeType!==1||/^(TEXTAREA|INPUT|SCRIPT|STYLE)$/.test(root.nodeName)) return;
+  for(var n=root.firstChild;n;n=n.nextSibling) rTimeWalk(n);
+}
+try{ new MutationObserver(function(ms){ms.forEach(function(x){x.addedNodes.forEach(rTimeWalk); if(x.type==='characterData') rTimeWalk(x.target);});}).observe(document.body,{childList:true,subtree:true}); rTimeWalk(document.body);}catch(e){}
 </script>
 </body>
 </html>
