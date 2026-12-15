@@ -829,13 +829,13 @@ function profitBlock(d,earn,secs){
   /* ② 素材：優先用整段廣告期間（Python creative_profit.py，逐字稿 12:10）；沒有就用本週週報素材明細。需觀察的新素材以週報標籤為準，不排名（逐字稿 8:27） */
   var w=d.week||{}, wh=w.detailHead||[], rows=w.detail||[];
   var wk=(secs||[]).filter(function(x){return /投廣週報/.test(x.title);})[0], range=wk?weekOf(wk):'';
-  var mm=(JSON.stringify(earn||'').match(/平均商品毛利率\s*(\d+)%/)||[])[1], m=mm?Number(mm)/100:0.55;
+  var mm=(JSON.stringify(earn||'').match(/平均商品毛利率\s*([\d.]+)%/)||[])[1], m=mm?Number(mm)/100:0.55;
   var W=function(r,k){var i=wh.indexOf(k);return i<0?'':String(r[i]==null?'':r[i]);};
   var wkInfo={}; rows.forEach(function(r){ wkInfo[W(r,'素材')]={sug:W(r,'建議'),watch:W(r,'建議')==='需觀察'||W(r,'標籤')==='需觀察'}; });
-  var pf=(d.bonus||{}).profit, list, sub;
+  var pf=(d.bonus||{}).profit, list, sub, msrc='';
   if(pf&&pf.rows.length){
     var ph=pf.head, P=function(r,k){var i=ph.indexOf(k);return i<0?'':String(r[i]==null?'':r[i]);};
-    var pm=(P(pf.rows[0],'平均商品毛利率').match(/(\d+)%/)||[])[1]; if(pm) m=Number(pm)/100;
+    var pm=(P(pf.rows[0],'平均商品毛利率').match(/([\d.]+)%/)||[])[1]; if(pm) m=Number(pm)/100; msrc=P(pf.rows[0],'毛利率來源');
     var per=String(P(pf.rows[0],'資料期間')).replace(/^\d{4}-/,'').replace(/～\d{4}-/,'–').replace(/-/g,'/');
     sub='近一個月（'+esc(per)+'）｜五個平台每日匯出（逐字稿 12:10）｜依估算淨貢獻排名';
     list=pf.rows.map(function(r){ var nm=P(r,'素材'), wi=wkInfo[nm]||{};
@@ -875,7 +875,8 @@ function profitBlock(d,earn,secs){
     });
     h+='<div class="pchart-l"><span style="color:var(--ok)">■ 有賺</span>　<span style="color:var(--bad)">■ 未回本</span>　需觀察的新素材不畫入（R31）</div></div>';
   }
-  h+='<div class="note">估算淨貢獻＝購買金額 × '+Math.round(m*100)+'% − 花費（<span class="profit-est">'+Math.round(m*100)+'% 為估算值，AI 建議</span>）。未回本＝估算為負，下月提案避免沿用；需觀察＝新素材 0 購買，不列排名（R31）；加好友廣告不列入（R35）。</div>';
+  var mp=(m*100).toFixed(1).replace(/\.0$/,'')+'%';
+  h+='<div class="note">估算淨貢獻＝購買金額 × '+mp+' − 花費（<span class="profit-est">'+mp+(msrc?'＝'+esc(msrc):' 為估算值，AI 建議')+'</span>）。未回本＝估算為負，下月提案避免沿用；需觀察＝新素材 0 購買，不列排名（R31）；加好友廣告不列入（R35）。</div>';
   return h+'</div>';
 }
 function rankBlock(d){
