@@ -905,20 +905,28 @@ function rankBlock(d){
   return h+'</div>';
 }
 /* 加分項：活動結束後比較實際毛利與提案預估（Python margin_review.py，網頁從 GitHub 讀） */
+/* 判讀每列只留重點；「符合預估」只寫在欄名旁，只有要檢查的列才加標籤，完整原文仍在 Excel */
+function marginVerdictShort(v){
+  v=String(v||'').replace(/^⚠\s*/,'');
+  var m=v.match(/^有 (\d+) 筆訂單低於預估最慘 [^（]*（最低 ([^）]+)）/);
+  if(m) return m[1]+' 筆低於最慘（最低 '+m[2]+'）';
+  return v.replace(/^沒有訂單跌破最慘；/,'').replace(/^實際(整體)?比/,'比').replace('（最慘只是下限）','');
+}
 function marginReviewBlock(d){
   var h='<h2>🧾 活動毛利檢討 <small>活動結束後比較實際毛利與提案預估，讓下次提案更準｜只算已完成訂單</small></h2><div class="sec">';
   var t=(d.bonus||{}).review;
   if(!t||!t.rows.length) return h+'<div class="muted">尚未產生。由 Python（margin_review.py）計算，產出 outputs/活動毛利檢討_'+esc((d.bonus||{}).date||d.today)+'.xlsx 推上 GitHub 後顯示在這裡。</div></div>';
   var hd=t.head, g=function(r,k){var i=hd.indexOf(k);return i<0?'':r[i]};
   var cut=g(t.rows[0],'資料截止'); if(cut) h+='<div class="note" style="margin-top:0">訂單資料到 '+esc(cut)+'</div>';
-  h+='<table><tr><th>活動</th><th>狀態</th><th>完成訂單</th><th>實際毛利率</th><th>最低單筆</th><th>預估最慘</th><th>判讀</th></tr>';
+  var anyBad=t.rows.some(function(r){return /⚠/.test(g(r,'判讀'))});
+  h+='<table><tr><th>活動</th><th>狀態</th><th>完成訂單</th><th>實際毛利率</th><th>最低單筆</th><th>預估最慘</th><th>判讀 <span style="font-size:12px;font-weight:400;margin-left:6px"><span class="badge ok">符合預估</span> 沒有訂單跌破最慘'+(anyBad?'（標「需檢查」的除外）':'')+'</span></th></tr>';
   t.rows.forEach(function(r){
     var v=g(r,'判讀'), bad=/⚠/.test(v), skip=/^不比較|沒有已完成訂單|無法試算/.test(v);
     var src=g(r,'預估來源');
     h+='<tr'+(skip?' style="color:var(--mute)"':'')+'><td><b>'+esc(g(r,'編號'))+'</b> '+esc(g(r,'活動'))+'<div class="muted" style="font-size:12px">'+esc(g(r,'類型'))+'｜'+esc(g(r,'期間'))+'</div></td>'+
        '<td style="white-space:nowrap">'+esc(g(r,'狀態'))+'</td><td>'+esc(g(r,'完成訂單'))+'</td><td><b>'+esc(g(r,'實際毛利率'))+'</b></td><td>'+esc(g(r,'實際最低單筆毛利率'))+'</td>'+
        '<td>'+esc(g(r,'預估最慘毛利率'))+(src&&src!=='—'?'<div class="muted" style="font-size:12px">'+esc(/回算/.test(src)?'系統回算':'提案試算')+'</div>':'')+'</td>'+
-       '<td>'+(skip?esc(v):'<span class="badge '+(bad?'bad':'ok')+'">'+(bad?'需檢查':'符合預估')+'</span> '+esc(v.replace(/^⚠\s*/,'')))+'</td></tr>';
+       '<td>'+(skip?esc(v):(bad?'<span class="badge bad">需檢查</span> ':'')+esc(marginVerdictShort(v)))+'</td></tr>';
   });
   return h+'</table><div class="note">預估最慘是下限，實際平均本來就該高於它；若有訂單比預估最慘還低，代表試算漏算了某種疊加或成本。10–11 月活動當時沒有提案試算，用同一套最慘疊加試算回算。組合價、贈品在訂單匯出無法辨識，不比較。</div></div>';
 }
