@@ -851,7 +851,7 @@ function profitBlock(d,earn,secs){
   if(!list.length){ h+='<div class="muted">還沒有素材資料。</div>'; return h+'</div>'; }
   var watch=list.filter(function(x){return x.watch;}), pool=list.filter(function(x){return !x.watch;}).sort(function(a,b){return b.net-a.net;});
   var top5=pool.slice(0,5).filter(function(x){return x.net>0;}), loss=pool.filter(function(x){return x.net<0;}).sort(function(a,b){return a.net-b.net;});
-  var sugCell=function(v){ var mt=v.match(/^維持（(.+)）$/); return mt?badge('維持')+' <span class="muted" style="font-size:12px">'+esc(mt[1])+'</span>':badge(v); };
+  var sugCell=function(v){ var mt=v.match(/^維持（(.+)）$/); return mt?badge('維持')+' <span style="font-size:12px;'+(/加碼/.test(mt[1])?'color:var(--ok);font-weight:600':'color:var(--mute)')+'">'+esc(mt[1])+'</span>':badge(v); };
   var money=function(n){return (n<0?'−$':'$')+num(String(Math.abs(n)));};
   h+='<table><tr><th>排名</th><th>素材</th><th>平台</th><th>花費</th><th>購買金額</th><th>ROAS</th><th>估算淨貢獻</th><th>'+(pf&&pf.rows.length?'本週週報建議':'週報建議')+'</th></tr>';
   top5.forEach(function(x,i){ h+='<tr><td style="white-space:nowrap">🏆 '+(i+1)+'</td><td>'+esc(x.name)+'</td><td style="white-space:nowrap">'+esc(x.plat)+'</td><td>'+money(x.sp)+'</td><td>'+money(x.rev)+'</td><td>'+(isNaN(Number(x.roas))?esc(x.roas):Number(x.roas).toFixed(2))+'</td><td style="white-space:nowrap">'+money(x.net)+'</td><td style="white-space:nowrap">'+(x.sug?sugCell(x.sug):'<span class="muted">—</span>')+'</td></tr>'; });
