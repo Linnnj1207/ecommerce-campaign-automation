@@ -15,6 +15,7 @@
 | （延伸）加碼後追蹤 | `python src/scale_monitor.py --today 2026-11-27` | `outputs/加碼追蹤_2026-11-27.xlsx` |
 | （加分）活動毛利檢討：實際 vs 提案預估 | `python src/margin_review.py --today 2026-11-27` | `outputs/活動毛利檢討_2026-11-27.xlsx` |
 | （加分）素材 A/B 比較 | `python src/ab_test.py --today 2026-11-27` | `outputs/素材AB比較_2026-11-27.xlsx` |
+| （加分）素材淨貢獻：近一個月哪支素材真的有賺 | `python src/creative_profit.py --today 2026-11-27` | `outputs/素材淨貢獻_2026-11-27.xlsx` |
 
 **一次跑完：`python run_all.py`**（約 40 秒）
 
@@ -154,7 +155,8 @@ ecommerce-campaign-automation/
 │  ├─ weekly_report.py    投廣週報
 │  ├─ scale_monitor.py    加碼追蹤
 │  ├─ margin_review.py    活動毛利檢討（實際 vs 提案預估）
-│  └─ ab_test.py          素材 A/B 比較
+│  ├─ ab_test.py          素材 A/B 比較
+│  └─ creative_profit.py  素材淨貢獻（月底回饋）
 └─ outputs/               產出結果（只有 素材_*/ 會上傳 GitHub，其餘重跑即可）
 ```
 
