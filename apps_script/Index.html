@@ -401,6 +401,7 @@ function managerDashboard(d,sections,summary){
     }).join('')+'</div>';
     if(summary.rows[2]) h+='<p class="muted">'+esc(summary.rows[2].filter(String).join('　'))+'</p>';
   }
+  h+=weekCharts(d,'change'); /* 主管也看得到 ROAS 為什麼下降：本週 vs 上週變化 */
   h+='<div class="manager-entries">';
   ['待審','審核通過','退回','草稿'].forEach(function(status,index){
     var matches=d.campaigns.map(function(c,i){return {campaign:c,index:i};}).filter(function(item){return item.campaign.review.status===status;});
@@ -782,7 +783,7 @@ return h+'</table></div><div class="note">「—」：該平台沒有這項數�
 }
 /* 投廣週報的兩張圖（網頁自己畫，資料＝週報整體與各平台）：本週 vs 上週變化（逐字稿 6:47）、各平台 ROAS（逐字稿 7:19） */
 var WEEKCH=''; /* 投廣週報兩張圖，放在整體／各平台表格正下方 */
-function weekCharts(d){
+function weekCharts(d,only){
   var w=d.week||{}, ov=w.overall||[], nv=function(x){ var n=Number(String(x==null?'':x).replace(/[$,％%\s筆]/g,'')); return isNaN(n)?null:n; };
   var get=function(k){ return ov.filter(function(r){return String(r.name).trim()===k;})[0]; };
   var M=[['花費','導購 花費','$',null],['購買數','導購 購買數','筆',true],['購買金額','導購 購買金額','$',true],['CPA','導購 每筆購買成本 CPA','$',false],['ROAS','導購 廣告投資報酬率 ROAS','x',true]];
@@ -798,8 +799,9 @@ function weekCharts(d){
       var w2=Math.abs(r.ch)/mx*46, lf=r.ch>0?50:50-w2, col=r.g===null?'#8a817a':((r.ch>0)===r.g?'var(--ok)':'var(--bad)');
       h+='<div class="wchart-r"><div class="wchart-n">'+r.n+'</div><div class="wchart-k"><div class="wchart-z" style="left:50%"></div><div class="wchart-b" style="left:'+lf.toFixed(2)+'%;width:'+w2.toFixed(2)+'%;background:'+col+'"></div></div><div class="wchart-v" style="color:'+col+'">'+(r.ch>0?'+':r.ch<0?'−':'')+Math.abs(r.ch).toFixed(1)+'%</div><div class="wchart-d">'+fmt(r.p,r.u)+' → '+fmt(r.c,r.u)+'</div></div>';
     });
-    h+='<div class="wchart-l"><span style="color:var(--ok)">■ 變好</span>　<span style="color:var(--bad)">■ 變差</span>　<span style="color:#8a817a">■ 花費（中性）</span></div></div>';
+    h+='<div class="wchart-l"><span style="color:var(--ok)">■ 變好</span>　<span style="color:var(--bad)">■ 變差</span></div></div>';
   }
+  if(only==='change') return h?'<div class="wcharts">'+h+'</div>':'';
   var ph=w.platHead||[], pr=w.plat||[], P=function(r,k){var i=ph.indexOf(k);return i<0?'':r[i];};
   var avgR=get('導購 廣告投資報酬率 ROAS'), avg=avgR?nv(avgR.now):null;
   var pl=pr.map(function(r){ return {n:String(P(r,'平台')),c:nv(P(r,'ROAS')),p:nv(P(r,'上週 ROAS'))}; }).filter(function(x){return x.n&&x.c!==null;}).sort(function(a,b){return b.c-a.c;});
