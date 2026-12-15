@@ -784,23 +784,35 @@ function profitBlock(d,earn,secs){
       h+='</table></details>';
     }
   }
-  /* ② 素材：用週報素材明細算估算淨貢獻，需觀察的新素材不排名（逐字稿 8:27） */
+  /* ② 素材：優先用整段廣告期間（Python creative_profit.py，逐字稿 12:10）；沒有就用本週週報素材明細。需觀察的新素材以週報標籤為準，不排名（逐字稿 8:27） */
   var w=d.week||{}, wh=w.detailHead||[], rows=w.detail||[];
   var wk=(secs||[]).filter(function(x){return /投廣週報/.test(x.title);})[0], range=wk?weekOf(wk):'';
   var mm=(JSON.stringify(earn||'').match(/平均商品毛利率\s*(\d+)%/)||[])[1], m=mm?Number(mm)/100:0.55;
-  h+='<div class="sub-h" style="margin-top:18px;padding-top:12px;border-top:1px dashed var(--line)">② 素材<small class="muted" style="font-weight:400;font-size:12px;margin-left:6px">本週週報資料（'+esc(range)+'）｜依估算淨貢獻排名</small></div>';
-  if(!rows.length){ h+='<div class="muted">投廣週報還沒有素材明細。</div>'; return h+'</div>'; }
   var W=function(r,k){var i=wh.indexOf(k);return i<0?'':String(r[i]==null?'':r[i]);};
-  var list=rows.filter(function(r){return !(Number(W(r,'好友加入數'))>0)&&Number(W(r,'花費'))>0;}).map(function(r){
-    var rev=Number(W(r,'購買金額'))||0, sp=Number(W(r,'花費'))||0;
-    return {r:r,name:W(r,'素材'),plat:W(r,'平台'),sp:sp,rev:rev,roas:W(r,'ROAS'),net:Math.round(rev*m-sp),sug:W(r,'建議'),watch:W(r,'建議')==='需觀察'||W(r,'標籤')==='需觀察'};
-  });
+  var wkInfo={}; rows.forEach(function(r){ wkInfo[W(r,'素材')]={sug:W(r,'建議'),watch:W(r,'建議')==='需觀察'||W(r,'標籤')==='需觀察'}; });
+  var pf=(d.bonus||{}).profit, list, sub;
+  if(pf&&pf.rows.length){
+    var ph=pf.head, P=function(r,k){var i=ph.indexOf(k);return i<0?'':String(r[i]==null?'':r[i]);};
+    var pm=(P(pf.rows[0],'平均商品毛利率').match(/(\d+)%/)||[])[1]; if(pm) m=Number(pm)/100;
+    var per=String(P(pf.rows[0],'資料期間')).replace(/^\d{4}-/,'').replace(/～\d{4}-/,'–').replace(/-/g,'/');
+    sub='近一個月（'+esc(per)+'）｜五個平台每日匯出（逐字稿 12:10）｜依估算淨貢獻排名';
+    list=pf.rows.map(function(r){ var nm=P(r,'素材'), wi=wkInfo[nm]||{};
+      return {name:nm,plat:P(r,'平台'),sp:Math.round(Number(P(r,'花費'))||0),rev:Math.round(Number(P(r,'購買金額'))||0),roas:P(r,'ROAS'),net:Math.round(Number(P(r,'估算淨貢獻'))||0),sug:wi.sug||'',watch:!!wi.watch}; });
+  } else {
+    sub='本週週報資料（'+esc(range)+'）｜依估算淨貢獻排名';
+    list=rows.filter(function(r){return !(Number(W(r,'好友加入數'))>0)&&Number(W(r,'花費'))>0;}).map(function(r){
+      var rev=Number(W(r,'購買金額'))||0, sp=Number(W(r,'花費'))||0, wi=wkInfo[W(r,'素材')]||{};
+      return {name:W(r,'素材'),plat:W(r,'平台'),sp:sp,rev:rev,roas:W(r,'ROAS'),net:Math.round(rev*m-sp),sug:wi.sug||'',watch:!!wi.watch};
+    });
+  }
+  h+='<div class="sub-h" style="margin-top:18px;padding-top:12px;border-top:1px dashed var(--line)">② 素材<small class="muted" style="font-weight:400;font-size:12px;margin-left:6px">'+sub+'</small></div>';
+  if(!list.length){ h+='<div class="muted">還沒有素材資料。</div>'; return h+'</div>'; }
   var watch=list.filter(function(x){return x.watch;}), pool=list.filter(function(x){return !x.watch;}).sort(function(a,b){return b.net-a.net;});
   var top5=pool.slice(0,5).filter(function(x){return x.net>0;}), loss=pool.filter(function(x){return x.net<0;}).sort(function(a,b){return a.net-b.net;});
   var sugCell=function(v){ var mt=v.match(/^維持（(.+)）$/); return mt?badge('維持')+' <span class="muted" style="font-size:12px">'+esc(mt[1])+'</span>':badge(v); };
   var money=function(n){return (n<0?'−$':'$')+num(String(Math.abs(n)));};
-  h+='<table><tr><th>排名</th><th>素材</th><th>平台</th><th>花費</th><th>購買金額</th><th>ROAS</th><th>估算淨貢獻</th><th>週報建議</th></tr>';
-  top5.forEach(function(x,i){ h+='<tr><td style="white-space:nowrap">🏆 '+(i+1)+'</td><td>'+esc(x.name)+'</td><td style="white-space:nowrap">'+esc(x.plat)+'</td><td>'+money(x.sp)+'</td><td>'+money(x.rev)+'</td><td>'+(isNaN(Number(x.roas))?esc(x.roas):Number(x.roas).toFixed(2))+'</td><td style="white-space:nowrap">'+money(x.net)+'</td><td style="white-space:nowrap">'+sugCell(x.sug)+'</td></tr>'; });
+  h+='<table><tr><th>排名</th><th>素材</th><th>平台</th><th>花費</th><th>購買金額</th><th>ROAS</th><th>估算淨貢獻</th><th>'+(pf&&pf.rows.length?'本週週報建議':'週報建議')+'</th></tr>';
+  top5.forEach(function(x,i){ h+='<tr><td style="white-space:nowrap">🏆 '+(i+1)+'</td><td>'+esc(x.name)+'</td><td style="white-space:nowrap">'+esc(x.plat)+'</td><td>'+money(x.sp)+'</td><td>'+money(x.rev)+'</td><td>'+(isNaN(Number(x.roas))?esc(x.roas):Number(x.roas).toFixed(2))+'</td><td style="white-space:nowrap">'+money(x.net)+'</td><td style="white-space:nowrap">'+(x.sug?sugCell(x.sug):'<span class="muted">—</span>')+'</td></tr>'; });
   h+='</table>';
   if(loss.length||watch.length){
     h+='<div class="profit-lists">';
