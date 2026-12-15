@@ -87,6 +87,9 @@ function webDashSections_(ss) {
   try {
     sh.getCharts().forEach(function (ch) {
       try {
+        // 「素材估算淨貢獻」那張只用一週且含需觀察素材（逐字稿 8:27），網頁改在月底回饋用近一個月資料自己畫，不送這張
+        var title = ''; try { title = String(ch.getOptions().get('title') || ''); } catch (e2) { /* 讀不到標題就照送 */ }
+        if (/素材估算淨貢獻/.test(title)) return;
         var at = ch.getContainerInfo().getAnchorRow(), sec = null;
         res.sections.forEach(function (x) { if (x.row <= at) sec = x; });
         if (sec) sec.charts.push('data:image/png;base64,' + Utilities.base64Encode(ch.getAs('image/png').getBytes()));
@@ -953,7 +956,7 @@ function webReadMaster_(ss) {
 
 function webReadWeek_(ss) {
   var sh = ss.getSheetByName('投廣週報');
-  var res = { title: '', overall: [], actions: [], detail: [], detailHead: [] };
+  var res = { title: '', overall: [], actions: [], detail: [], detailHead: [], platHead: [], plat: [] };
   if (!sh) return res;
   var v = sh.getDataRange().getDisplayValues();
   res.title = String(v[0][0] || '');
@@ -963,6 +966,10 @@ function webReadWeek_(ss) {
       for (var r = i + 1; r < v.length && String(v[r][0]).trim() && String(v[r][0]).indexOf('【') !== 0; r++) {
         res.overall.push({ name: v[r][0], now: v[r][1], prev: v[r][2], diff: v[r][3] });
       }
+    }
+    if (a === '【各平台】' && !res.plat.length) { // 網頁畫「各平台 ROAS」圖用（逐字稿 7:19）
+      res.platHead = v[i + 1].map(function (c) { return String(c).trim(); });
+      for (var q = i + 2; q < v.length && String(v[q][0]).trim() && String(v[q][0]).indexOf('【') !== 0; q++) res.plat.push(v[q].slice(0, res.platHead.length));
     }
     if (a === '【素材明細】') {
       var head = v[i + 1].map(function (c) { return String(c).trim(); });
