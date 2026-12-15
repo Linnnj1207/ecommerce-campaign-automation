@@ -407,7 +407,7 @@ function sectionProfit_(d, week, coupon, plan, cfg) {
     d.row([l ? l[0] : '', l ? l[1].name : '', l ? l[1].spend : '', l ? l[1].rev : '', l ? l[1].roas : '', l ? Math.round(l[1].net) : '', '',
       c ? c.name : '', c ? c.rate : '', c ? c.net : ''], 'plain', { 2: '$#,##0', 3: '$#,##0', 4: '0.00', 5: '$#,##0', 8: '0.0%', 9: '$#,##0' });
   }
-  d.note('估算淨貢獻＝購買金額 × 平均商品毛利率 ' + Math.round(cfg.avgMargin * 100) + '%（「' + SET + '」可改）− 廣告花費；給下月提案引擎參考（R38）');
+  d.note('估算淨貢獻＝購買金額 × 平均商品毛利率 ' + (Math.round(cfg.avgMargin * 1000) / 10) + '%（「' + SET + '」可改）− 廣告花費；給下月提案引擎參考（R38）');
   return { cre: top.concat(bottom.slice().reverse()).map(function (x) { return [x.name, Math.round(x.net)]; }) };
 }
 
@@ -422,7 +422,7 @@ function readSettings_(ss) {
   return {
     today: today,
     greenMargin: pct_(map['最慘毛利綠燈門檻']) !== null ? pct_(map['最慘毛利綠燈門檻']) : 0.3,
-    avgMargin: pct_(map['平均商品毛利率（估算用）']) !== null ? pct_(map['平均商品毛利率（估算用）']) : 0.55,
+    avgMargin: pct_(map['平均商品毛利率（估算用）']) !== null ? pct_(map['平均商品毛利率（估算用）']) : 0.626,
     expiryDays: Number(map['碼到期提醒天數']) || 3
   };
 }
@@ -538,7 +538,7 @@ function writeSeedTabs_(force) {
       ['今天（空白＝實際日期）', '2026-11-27', '題目設定今天＝2026-11-27；正式使用時清空，改用實際日期'],
       ['最慘毛利綠燈門檻', 0.3, '≥ 門檻綠燈、0～門檻黃燈、< 0 紅燈（R06、R16）。依據：被主管退回的 P2623 全館滿 $3,000 折 $400，與聖誕任 3 件 7 折疊加後最慘毛利率僅 17.5%（12/20 買 4 瓶玻尿酸精華，實付 $1,600、毛利 $280）；綠燈線訂 30%，高於被退回案。商品原價毛利率 56%–78%。'],
       ['碼到期提醒天數', 3, '碼到期前幾天開始提醒（R13）'],
-      ['平均商品毛利率（估算用）', 0.55, '⑥ 估算素材淨貢獻用，月底以實際訂單毛利更新（R38）'],
+      ['平均商品毛利率（估算用）', 0.626, '⑥ 估算素材淨貢獻用；62.6%＝10/1–11/27 已完成訂單實際毛利率（實付 − 商品成本）÷ 實付（R38）'],
       ['', '', '改完這裡的值後，按「lumi → 更新儀表板」']
     ]);
     s.getRange('B2').setNumberFormat('@');
