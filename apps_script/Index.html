@@ -116,6 +116,7 @@
 .manager-entry .sec{overflow-x:auto}
 .manager-proposal{padding:8px 0;border-top:1px solid var(--line)}
 .manager-proposal summary small{color:var(--mute);margin-left:6px}
+.profit-concl{background:#faf6f2;border-left:3px solid var(--brand);padding:8px 12px;margin:6px 0 10px;font-size:13.5px}.profit-lists{margin-top:8px;font-size:13px;line-height:1.9}.profit-lab{display:inline-block;min-width:64px;font-weight:600;margin-right:8px}.profit-est{display:inline-block;padding:0 6px;border-radius:4px;background:#eef2f7;color:#4a6584}
 .risk-red{color:var(--bad)}
 .risk-yellow{color:var(--warn)}
 .risk-green{color:var(--ok)}
@@ -130,6 +131,13 @@
 #marketing-risk .manager-risk-group>summary{padding:10px 0}
 #marketing-risk .manager-risk-row{padding:10px 0}
 #marketing-risk .manager-risk-row summary{padding:3px 0}
+.risk-pill{display:inline-flex;align-items:center;gap:5px;padding:0 9px;border-radius:99px;font-size:12.5px;font-weight:600;margin-left:6px;vertical-align:1px;white-space:nowrap}
+.risk-pill::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.risk-pill.red{color:var(--bad);background:var(--badbg)}.risk-pill.yellow{color:var(--warn);background:var(--warnbg)}.risk-pill.green{color:var(--ok);background:var(--okbg)}
+.risk-verdict{float:right;font-size:13px;font-weight:600}
+.risk-mean{font-weight:600;margin-left:8px;font-size:14px}.risk-what{float:right;font-size:12.5px;color:var(--mute);margin-top:2px}
+.manager-risk-row.tone-red{border-left:3px solid var(--bad);padding-left:12px;margin-left:16px}.manager-risk-row.tone-yellow{border-left:3px solid var(--warn);padding-left:12px;margin-left:16px}.manager-risk-row.tone-green{border-left:3px solid var(--ok);padding-left:12px;margin-left:16px}
+.risk-legend{font-size:12px;color:var(--mute);border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
 .risk-proposal-link{padding:0;border:0;background:none;color:var(--brand);font:inherit;text-decoration:underline;cursor:pointer;text-align:left}
 
 .design button[onclick*='runN8n'], button#vbtn[hidden]{display:none}
@@ -312,24 +320,37 @@ function managerRisk(section,campaigns,id){
       if(!next&&row[1]==='碼使用異常') next='核對後台優惠碼設定與訂單紀錄';
       var memberSummary=row[1]==='碼使用異常'&&memberLimitSummary(description);
       if(memberSummary){
-        return '<article class="manager-risk-row">'+indicator(colors[row[0]],row[1])+
+        return '<article class="manager-risk-row tone-'+colors[row[0]]+'">'+indicator(colors[row[0]],row[1])+
           '<div>'+esc((row[2]||'')+'｜'+memberSummary)+'</div>'+
           '<details><summary>查看會員明細</summary><div class="muted">'+esc(description)+'</div></details>'+
           (next?'<div><b>下一步</b> '+esc(next)+'</div>':'')+'</article>';
       }
-      return '<article class="manager-risk-row">'+indicator(colors[row[0]],row[1])+
+      return '<article class="manager-risk-row tone-'+colors[row[0]]+'">'+indicator(colors[row[0]],row[1])+
         (status?' <span class="muted">· '+esc(status)+'</span>':'')+
         '<div>'+riskTarget(row[2]||'',description)+'</div><div class="muted">'+esc(description)+'</div>'+
         (next?'<div><b>下一步</b> '+esc(next)+'</div>':'')+'</article>';
     }).join('');
   }
-  var h='<details class="manager-entry manager-risk-entry"'+(id?' id="'+id+'" open':'')+'><summary>風險燈號</summary>';
+  /* 收起來就看得到燈；每個燈先寫代表什麼、有哪些；最下方寫燈號標準（試算表既有規則） */
+  var nR=groups.red.length,nY=groups.yellow.length,nG=groups.green.length;
+  var pills='<span class="risk-pill red">紅 '+nR+'</span><span class="risk-pill yellow">黃 '+nY+'</span><span class="risk-pill green">綠 '+nG+'</span>';
+  var verdict=nR?'<span class="risk-verdict" style="color:var(--bad)">有 '+nR+' 件要立即處理</span>':(nY?'<span class="risk-verdict" style="color:var(--warn)">沒有紅燈，'+nY+' 件需確認</span>':'<span class="risk-verdict" style="color:var(--ok)">目前沒有要處理的</span>');
+  var allRows=groups.red.concat(groups.yellow,groups.green);
+  var th=(allRows.map(function(r){return (String(r[3]||'').match(/低於\s*(\d+)%/)||[])[1];}).filter(Boolean)[0]);
+  var MEAN={red:'要立即處理',yellow:'需主管確認',green:'正常，不用處理'};
+  var what=function(tone,rows){
+    if(!rows.length) return '';
+    if(tone==='green'&&rows.every(function(r){return r[1]==='最慘疊加毛利';})) return rows.length+' 檔提案最慘毛利'+(th?'都 ≥ '+th+'%':'都達門檻');
+    var seen=[]; rows.forEach(function(r){ if(seen.indexOf(r[1])<0) seen.push(r[1]); }); return seen.join('、');
+  };
+  var h='<details class="manager-entry manager-risk-entry"'+(id?' id="'+id+'" open':'')+'><summary>風險燈號'+pills+verdict+'</summary>';
   [['red','紅燈'],['yellow','黃燈'],['green','綠燈']].forEach(function(group){
     var rows=groups[group[0]];
-    h+='<details class="manager-risk-group"'+(group[0]==='red'&&rows.length?' open':'')+'><summary>'+group[1]+' '+rows.length+' 筆</summary>'+
+    h+='<details class="manager-risk-group"'+(group[0]==='red'&&rows.length?' open':'')+'><summary><span class="risk-pill '+group[0]+'" style="margin-left:2px">'+group[1]+' '+rows.length+' 筆</span><span class="risk-mean">'+MEAN[group[0]]+'</span><span class="risk-what">'+esc(what(group[0],rows))+'</span></summary>'+
       (rows.length?items(rows):'<p class="muted">目前沒有'+group[1]+'項目。</p>')+'</details>';
   });
-  if(!groups.red.length&&!groups.yellow.length&&!groups.green.length) h+='<p class="muted">目前沒有風險提醒。</p>';
+  if(!allRows.length) h+='<p class="muted">目前沒有風險提醒。</p>';
+  h+='<div class="risk-legend">紅燈：會賠錢、碼沒在用或用量異常。黃燈：最慘毛利低於'+(th?' '+th+'%':'門檻')+'、活動時間重疊、碼快到期。綠燈：最慘毛利'+(th?' ≥ '+th+'%':'達門檻')+'（門檻在試算表「儀表板設定」可調）。</div>';
   return h+'</details>';
 }
 function managerDashboard(d,sections,summary){
@@ -419,7 +440,7 @@ if(pick(/優惠碼成效/)){
 }
 var risk=pick(/風險燈號/);
 if(risk){ used[risk.title]=1; h+=managerRisk(risk,cs,'marketing-risk'); }
-var earn=pick(/真的有賺/); if(earn){ used[earn.title]=1; if(!MGR) h+=rankBlock(d)+section(earn); }
+var earn=pick(/真的有賺/); if(earn){ used[earn.title]=1; if(!MGR) h+=profitBlock(d,earn,secs); }
 h+=marginReviewBlock(d);
 put(/圖表/);
 // 其他沒列到的段落照原樣放最後
@@ -717,6 +738,78 @@ rows.forEach(function(r){
     '<td>'+(get('CTR')===''?dash:esc(get('CTR')))+'</td>'+fv+'</tr>';
 });
 return h+'</table></div><div class="note">「—」：該平台沒有這項數據，或 0 購買算不出 CPA。ROAS 下方灰字為上週數字，新投放上週沒投所以不列。購買數與購買金額為各平台後台自行回報（R29）；新投放素材不與上週比較（R30）</div></details>';
+}
+/* 月底回饋：活動類型（Python activity_rank.py）＋素材（週報素材明細，估算淨貢獻）合成一區（逐字稿 10:34、11:14） */
+function profitBlock(d,earn,secs){
+  var h='<h2>🏷 月底回饋：哪種活動、哪種素材真的有賺 <small>R38｜給下個月提案參考</small></h2><div class="sec">';
+  var pc=function(x){return Number(String(x).replace('%',''));};
+  /* ① 活動類型 */
+  var t=d.rankType;
+  h+='<div class="sub-h" style="margin-top:0">① 活動類型'+(function(){var pi=t?t.head.indexOf('期間'):-1;return '<small class="muted" style="font-weight:400;font-size:12px;margin-left:6px">'+(pi>=0&&t.rows[0]?'訂單 '+esc(t.rows[0][pi])+'｜':'')+'只算已完成訂單｜依淨毛利率排名（AI 建議）</small>';})()+'</div>';
+  if(!t){ h+='<div class="muted">尚未產生。由 Python（activity_rank.py）計算，n8n 每月寫入「活動類型排行」分頁後顯示在這裡。</div>'; }
+  else{
+    var hd=t.head, G=function(r,k){var i=hd.indexOf(k);return i<0?'':String(r[i]==null?'':r[i]);};
+    var base=t.rows.filter(function(r){return /對照|無優惠/.test(G(r,'優惠類型'));})[0];
+    var ranked=t.rows.filter(function(r){return r!==base&&/^\d+$/.test(G(r,'排名'));});
+    var skipped=t.rows.filter(function(r){return r!==base&&ranked.indexOf(r)<0;}).map(function(r){return G(r,'優惠類型');});
+    var br=base?pc(G(base,'淨毛利率')):NaN;
+    if(base&&ranked.length){
+      var top=ranked[0], low=ranked[ranked.length-1];
+      var lessOf=function(r){return (br-pc(G(r,'淨毛利率'))).toFixed(1);};
+      h+='<div class="profit-concl">用優惠都會少賺一點：原價訂單每 100 元業績留下 '+br.toFixed(1)+' 元淨毛利。<b>'+esc(G(top,'優惠類型'))+'最不傷（每 100 元只少 '+lessOf(top)+' 元）</b>；<b>'+esc(G(low,'優惠類型'))+'最傷（少 '+lessOf(low)+' 元）</b>'+(/KOC/.test(G(low,'優惠類型'))?'，主因是要分 10% 給 KOC':'')+'。</div>';
+    }
+    var cols=['排名','優惠類型','活動數','完成訂單','業績（實付）','淨毛利','淨毛利率'];
+    h+='<table><tr>'+cols.map(function(k){return '<th style="white-space:nowrap">'+k+'</th>';}).join('')+'<th style="white-space:nowrap">比原價訂單<div class="muted" style="font-size:11px;font-weight:400">每 100 元業績少賺</div></th><th>平均客單</th></tr>';
+    var row=function(r,isBase){
+      var less=isBase||isNaN(br)?'—':(br-pc(G(r,'淨毛利率'))).toFixed(1);
+      return '<tr'+(isBase?' style="background:#f7f4f0"':'')+'>'+cols.map(function(k){
+        var v=G(r,k);
+        if(k==='排名') return '<td style="white-space:nowrap">'+(isBase?'基準':(v==='1'?'🏆 1':esc(v)))+'</td>';
+        if(k==='優惠類型') return '<td style="white-space:nowrap"><b>'+(isBase?'原價訂單':esc(v))+'</b></td>';
+        if(k==='活動數'&&isBase) return '<td>—</td>';
+        if(/業績|淨毛利$/.test(k)&&/^-?\d+(\.\d+)?$/.test(v)) v='$'+num(v);
+        if(k==='完成訂單'&&/^\d+$/.test(v)) v=num(v);
+        return '<td style="white-space:nowrap">'+(isBase&&k==='淨毛利率'?'<b>'+esc(v)+'</b>':esc(v))+'</td>';
+      }).join('')+'<td style="white-space:nowrap'+(less!=='—'&&Number(less)>=10?';color:var(--bad);font-weight:600':'')+'">'+(less==='—'?'—':less+' 元')+'</td><td style="white-space:nowrap">'+(/^-?\d+(\.\d+)?$/.test(G(r,'平均客單'))?'$'+num(G(r,'平均客單')):esc(G(r,'平均客單')))+'</td></tr>';
+    };
+    if(base) h+=row(base,true);
+    ranked.forEach(function(r){h+=row(r,false);});
+    var koc=ranked.filter(function(r){return /KOC/.test(G(r,'優惠類型'));})[0], kocAmt=koc?G(koc,'KOC 分潤'):'';
+    h+='</table><div class="note">淨毛利＝實付 − 商品成本 − KOC 分潤；淨毛利率＝淨毛利 ÷ 實付。'+(koc?'KOC 碼已扣 10% 分潤'+(/^\d/.test(kocAmt)?' $'+num(kocAmt):'')+'（R19）；':'')+'同時用碼又有自動折扣的訂單，兩種類型都算（R07）'+(skipped.length?'；'+esc(skipped.join('、'))+'無法從訂單辨識，不列入（R10）':'')+'。'+'</div>';
+    var a=d.rankAct;
+    if(a&&a.rows.length){
+      var ah=a.head, ak=['優惠類型','編號','優惠名稱','完成訂單','業績（實付）','淨毛利','淨毛利率'].filter(function(k){return ah.indexOf(k)>=0});
+      h+='<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--brand)">看每一檔活動（依淨毛利金額排）</summary><table style="margin-top:8px"><tr>'+ak.map(function(k){return '<th>'+esc(k)+'</th>'}).join('')+'</tr>';
+      a.rows.forEach(function(r){ h+='<tr>'+ak.map(function(k){var v=r[ah.indexOf(k)]||''; if(/業績|淨毛利$/.test(k)&&/^-?\d+$/.test(v)) v='$'+num(v); return '<td>'+esc(v)+'</td>'}).join('')+'</tr>'; });
+      h+='</table></details>';
+    }
+  }
+  /* ② 素材：用週報素材明細算估算淨貢獻，需觀察的新素材不排名（逐字稿 8:27） */
+  var w=d.week||{}, wh=w.detailHead||[], rows=w.detail||[];
+  var wk=(secs||[]).filter(function(x){return /投廣週報/.test(x.title);})[0], range=wk?weekOf(wk):'';
+  var mm=(JSON.stringify(earn||'').match(/平均商品毛利率\s*(\d+)%/)||[])[1], m=mm?Number(mm)/100:0.55;
+  h+='<div class="sub-h" style="margin-top:18px;padding-top:12px;border-top:1px dashed var(--line)">② 素材<small class="muted" style="font-weight:400;font-size:12px;margin-left:6px">本週週報資料（'+esc(range)+'）｜依估算淨貢獻排名</small></div>';
+  if(!rows.length){ h+='<div class="muted">投廣週報還沒有素材明細。</div>'; return h+'</div>'; }
+  var W=function(r,k){var i=wh.indexOf(k);return i<0?'':String(r[i]==null?'':r[i]);};
+  var list=rows.filter(function(r){return !(Number(W(r,'好友加入數'))>0)&&Number(W(r,'花費'))>0;}).map(function(r){
+    var rev=Number(W(r,'購買金額'))||0, sp=Number(W(r,'花費'))||0;
+    return {r:r,name:W(r,'素材'),plat:W(r,'平台'),sp:sp,rev:rev,roas:W(r,'ROAS'),net:Math.round(rev*m-sp),sug:W(r,'建議'),watch:W(r,'建議')==='需觀察'||W(r,'標籤')==='需觀察'};
+  });
+  var watch=list.filter(function(x){return x.watch;}), pool=list.filter(function(x){return !x.watch;}).sort(function(a,b){return b.net-a.net;});
+  var top5=pool.slice(0,5).filter(function(x){return x.net>0;}), loss=pool.filter(function(x){return x.net<0;}).sort(function(a,b){return a.net-b.net;});
+  var sugCell=function(v){ var mt=v.match(/^維持（(.+)）$/); return mt?badge('維持')+' <span class="muted" style="font-size:12px">'+esc(mt[1])+'</span>':badge(v); };
+  var money=function(n){return (n<0?'−$':'$')+num(String(Math.abs(n)));};
+  h+='<table><tr><th>排名</th><th>素材</th><th>平台</th><th>花費</th><th>購買金額</th><th>ROAS</th><th>估算淨貢獻</th><th>週報建議</th></tr>';
+  top5.forEach(function(x,i){ h+='<tr><td style="white-space:nowrap">🏆 '+(i+1)+'</td><td>'+esc(x.name)+'</td><td style="white-space:nowrap">'+esc(x.plat)+'</td><td>'+money(x.sp)+'</td><td>'+money(x.rev)+'</td><td>'+(isNaN(Number(x.roas))?esc(x.roas):Number(x.roas).toFixed(2))+'</td><td style="white-space:nowrap">'+money(x.net)+'</td><td style="white-space:nowrap">'+sugCell(x.sug)+'</td></tr>'; });
+  h+='</table>';
+  if(loss.length||watch.length){
+    h+='<div class="profit-lists">';
+    if(loss.length) h+='<div><span class="profit-lab" style="color:var(--bad)">⚠ 未回本</span>'+loss.map(function(x){return esc(x.name);}).join('、')+'</div>';
+    if(watch.length) h+='<div><span class="profit-lab" style="color:var(--warn)">👀 需觀察</span>'+watch.map(function(x){return esc(x.name);}).join('、')+'</div>';
+    h+='</div>';
+  }
+  h+='<div class="note">估算淨貢獻＝購買金額 × '+Math.round(m*100)+'% − 花費（<span class="profit-est">'+Math.round(m*100)+'% 為估算值，AI 建議</span>）。未回本＝估算為負，下月提案避免沿用；需觀察＝新素材 0 購買，不列排名（R31）；加好友廣告不列入（R35）。</div>';
+  return h+'</div>';
 }
 function rankBlock(d){
   var h='<h2>🏷 哪種活動真的有賺 <small>R38｜補上「活動類型」排行，給下個月提案參考｜只算已完成訂單</small></h2><div class="sec">';
@@ -1443,7 +1536,7 @@ applyZoom();
 load(false,false);
 
 /* R 編號 → 逐字稿時間（對照「解題計畫書」第二節），只改網頁顯示，試算表與 Python 保留 R 編號 */
-var R_TIME={"R01": "0:55", "R02": "1:10", "R03": "1:44", "R04": "1:44、2:09", "R05": "2:22", "R06": "2:45", "R07": "2:57", "R08": "3:12", "R09": "1:44", "R10": "3:28", "R11": "3:28", "R12": "4:01", "R13": "4:01、4:47", "R14": "4:27、4:47", "R15": "4:47", "R16": "5:06", "R17": "10:50", "R18": "5:29", "R19": "5:29", "R20": "5:57", "R21": "6:18", "R22": "6:18", "R23": "6:18", "R24": "6:18", "R25": "5:57、10:50", "R26": "6:47", "R27": "7:19", "R28": "7:50", "R29": "8:13", "R30": "8:27", "R31": "8:27", "R32": "8:45", "R33": "8:45", "R34": "9:09", "R35": "9:16", "R36": "9:39", "R37": "9:39", "R38": "10:34、11:06"};
+var R_TIME={"R01": "0:55", "R02": "1:10", "R03": "1:44", "R04": "1:44、2:09", "R05": "2:22", "R06": "2:45", "R07": "2:57", "R08": "3:12", "R09": "1:44", "R10": "3:28", "R11": "3:28", "R12": "4:01", "R13": "4:01、4:47", "R14": "4:27、4:47", "R15": "4:47", "R16": "5:06", "R17": "10:50", "R18": "5:29", "R19": "5:29", "R20": "5:57", "R21": "6:18", "R22": "6:18", "R23": "6:18", "R24": "6:18", "R25": "5:57、10:50", "R26": "6:47", "R27": "7:19", "R28": "7:50", "R29": "8:13", "R30": "8:27", "R31": "8:27", "R32": "8:45", "R33": "8:45", "R34": "9:09", "R35": "9:16", "R36": "9:39", "R37": "9:39", "R38": "10:34、11:14"};
 function rMin(t){var p=t.split(':');return (+p[0])*60+(+p[1]);}
 function rTimeText(s){
   return String(s).replace(/R\d{2}(?:\s*[–\-~／/、,]\s*R\d{2})*/g,function(m){
