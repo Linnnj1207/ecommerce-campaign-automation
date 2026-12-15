@@ -120,7 +120,6 @@
 .wchart-r{display:flex;align-items:center;height:30px}.wchart-n{width:96px;font-size:13px;white-space:nowrap}.wchart-k{position:relative;flex:1;height:16px}.wchart-b{position:absolute;top:0;height:16px;border-radius:3px}
 .wchart-z{position:absolute;top:-6px;bottom:-6px;border-left:1px solid #9b918a}.wchart-v{width:70px;text-align:right;font-weight:700;font-size:13px}.wchart-d{width:190px;text-align:right;font-size:12px;color:var(--mute);white-space:nowrap}
 .wchart-avg{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--bad);z-index:2}.wchart-pv{position:absolute;top:-3px;width:3px;height:22px;background:#2b2622;border-radius:2px;z-index:3}.wchart-l{font-size:12px;color:var(--mute);margin-top:8px}
-.quota-note{margin-top:6px;padding:5px 9px;border-left:3px solid var(--ok);background:#f3f9f5;font-size:12.5px;color:#5d554f;font-weight:400}
 .pchart{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}.pchart-t{font-weight:600;font-size:13.5px;margin-bottom:8px}
 .pchart-r{display:flex;align-items:center;height:26px}.pchart-n{width:200px;padding-right:10px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pchart-n span{color:var(--mute);font-size:11px;margin-left:6px}
 .pchart-k{position:relative;flex:1;height:16px}.pchart-b{position:absolute;top:0;height:16px;border-radius:3px}.pchart-z{position:absolute;top:-5px;bottom:-5px;border-left:1px solid #9b918a}
@@ -564,12 +563,6 @@ function sugHtml(orig,text){
   return reportLines(text||orig,'數據依據')+(text?'<details class="report-edit"><summary>查看 AI 原文</summary>'+reportLines(orig,'數據依據')+'</details>':'');
 }
 /* 調整建議依「暫停／加碼」分組：同組相同的後續處理與判斷條件寫在組標題，每支只留數據依據 */
-/* 加碼組下方說明名額怎麼分、還有哪些排下週（逐字稿 9:09 只說不要一次調太多） */
-function scaleQuotaNote(){
-  var w=(DATA&&DATA.week)||{}, hd=w.detailHead||[], si=hd.indexOf('素材'), ai=hd.indexOf('建議');
-  var wait=(w.detail||[]).filter(function(r){return ai>=0&&String(r[ai])==='維持（排下週加碼）';}).map(function(r){return String(r[si]);});
-  return '<div class="quota-note">名額分配：每週加碼＋暫停合計 ≤ 3 支，先暫停 1 支最浪費的，其餘給本週 ROAS 最高的；品牌字受品牌搜尋量限制，排最後。'+(wait.length?'<br>本週另有 '+wait.length+' 支符合加碼、排下週：'+esc(wait.join('、')):'')+'</div>';
-}
 var BASIS_ONLY={};
 function grpRule(t){ var p=String(t||'').match(/[^。；]+[。；]?/g)||[]; p=p.map(function(x){return x.replace(/[。；]$/,'').trim();}).filter(String);
   return '<ul class="grp-rule">'+p.map(function(x){ var m=x.match(/^(.*?)\s*→\s*(.*)$/); return '<li>'+(m?'<span class="rule-if">'+esc(m[1])+'</span><span class="rule-arrow">→</span><b>'+esc(m[2])+'</b>':esc(x))+'</li>'; }).join('')+'</ul>'; }
@@ -1239,7 +1232,7 @@ if(!head){ head=r; close(); keep=colsWithData(x.rows,x.rows.indexOf(r));
     if(MGR&&decideTbl&&(/^👥/.test(r[0]||'')||!curDec(x,head,r))) return;
 var gm=String(r[0]||'').match(/^(👀 需觀察|🆕 新投放) (\d+) 支$/); if(gm){ h+='<tr class="grp"><td colspan="'+keep.length+'">'+badge(gm[1])+' <b>'+gm[2]+' 支</b>'+grpRule(r[1])+'</td></tr>'; return; }
 if(decideTbl&&!decSeen[r[0]]){ decSeen[r[0]]=1; var dg=decGroups[r[0]]||{n:1,rule:[]};
-  h+='<tr class="grp"><td colspan="'+(keep.length+1)+'">'+badge(r[0])+(/^👥/.test(r[0]||'')?'':' <b>'+dg.n+' 支</b>')+(dg.rule.length?' <span class="grp-src">'+esc(dg.rule.join('、'))+'</span>':'')+(dg.shared?grpRule(dg.shared):'')+(/加碼/.test(r[0]||'')&&!/維持/.test(r[0]||'')?scaleQuotaNote():'')+'</td></tr>'; }
+  h+='<tr class="grp"><td colspan="'+(keep.length+1)+'">'+badge(r[0])+(/^👥/.test(r[0]||'')?'':' <b>'+dg.n+' 支</b>')+(dg.rule.length?' <span class="grp-src">'+esc(dg.rule.join('、'))+'</span>':'')+(dg.shared?grpRule(dg.shared):'')+'</td></tr>'; }
 var di=(decideTbl&&!/^👥/.test(r[0]||''))?DK.push({})-1:-1;
 if(di>=0&&(decGroups[r[0]]||{}).shared) BASIS_ONLY[di]=1;
     h+='<tr>'+keep.map(function(i){
