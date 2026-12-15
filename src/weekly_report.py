@@ -193,7 +193,7 @@ def main():
             if r.key in pick_scale:
                 return "加碼", (f"{basis}。預算 +{rules['scale_pct']}，至少觀察 {rules['scale_observe_hours']} 小時。"
                               f"連續兩天 CPA 高於整體平均 → 回原預算（R32、R33）")
-            return "維持（排下週加碼）", f"{basis}；受每週調整上限 {budget} 支限制，本週先維持（R34）。下週重新評估，仍符合加碼條件且有調整名額才加碼。{review}"
+            return "維持（排下週加碼）", f"{basis}；受每週調整上限 {budget} 支（AI 建議）限制，本週先維持（R34）。下週重新評估，仍符合加碼條件且有調整名額才加碼。{review}"
         if r.標籤 == "暫停候選":
             if r.key in pick_pause:
                 return "暫停", (f"ROAS {r.roas:.2f} < {rules['pause_roas']:g}（AI 建議門檻），花費 {fmt_money(r.spend)} 只帶來 "
