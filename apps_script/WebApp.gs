@@ -257,7 +257,8 @@ weekSend: webReadWeekSend_(ss),
  * 讀 GitHub outputs/ 的兩份 Python 報表（檔名帶「今天」日期）：
  *   活動毛利檢討_<今天>.xlsx（margin_review.py）→ 工作表「檢討總表」
  *   素材AB比較_<今天>.xlsx（ab_test.py）→ 工作表「比較結果」「素材明細」
- * 回傳 { review: {head, rows}|null, ab: {head, rows}|null, abDetail: {head, rows}|null, date }
+ *   素材淨貢獻_<今天>.xlsx（creative_profit.py）→ 工作表「素材排行」（月底回饋，逐字稿 10:34、11:14）
+ * 回傳 { review, ab, abDetail, profit: {head, rows}|null, date }
  */
 function webBonus_(today, noCache) {
   var date = Utilities.formatDate(today, 'Asia/Taipei', 'yyyy-MM-dd');
@@ -278,8 +279,8 @@ function webBonus_(today, noCache) {
       .map(function (r) { return head.map(function (_, j) { return r[j] === undefined || r[j] === null ? '' : String(r[j]); }); });
     return { head: head, rows: rows };
   };
-  var review = read('活動毛利檢討'), ab = read('素材AB比較');
-  var out = { date: date, review: table(review, '檢討總表'), ab: table(ab, '比較結果'), abDetail: table(ab, '素材明細') };
+  var review = read('活動毛利檢討'), ab = read('素材AB比較'), profit = read('素材淨貢獻');
+  var out = { date: date, review: table(review, '檢討總表'), ab: table(ab, '比較結果'), abDetail: table(ab, '素材明細'), profit: table(profit, '素材排行') };
   try { cache.put(key, JSON.stringify(out), WEB_CACHE_SEC); } catch (e) { /* 超過快取大小就不快取 */ }
   return out;
 }
