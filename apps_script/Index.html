@@ -116,6 +116,8 @@
 .manager-entry .sec{overflow-x:auto}
 .manager-proposal{padding:8px 0;border-top:1px solid var(--line)}
 .manager-proposal summary small{color:var(--mute);margin-left:6px}
+.manager-entry .camp{margin:10px 0 0}.camp .offer{font-size:13px;margin-top:4px}.step.wide{grid-column:span 3}
+@media(max-width:860px){.step.wide{grid-column:1/-1;order:-1}}
 .wcharts{display:grid;gap:12px;margin:12px 0}.wchart{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px}.wchart-t{font-weight:600;font-size:13.5px}.wchart-s{font-size:12px;color:var(--mute);margin:2px 0 10px}
 .wchart-r{display:flex;align-items:center;height:30px}.wchart-n{width:96px;font-size:13px;white-space:nowrap}.wchart-k{position:relative;flex:1;height:16px}.wchart-b{position:absolute;top:0;height:16px;border-radius:3px}
 .wchart-z{position:absolute;top:-6px;bottom:-6px;border-left:1px solid #9b918a}.wchart-v{width:70px;text-align:right;font-weight:700;font-size:13px}.wchart-d{width:190px;text-align:right;font-size:12px;color:var(--mute);white-space:nowrap}
@@ -361,6 +363,36 @@ function managerRisk(section,campaigns,id){
   h+='<div class="risk-legend">紅燈：會賠錢、碼沒在用或用量異常。黃燈：最慘毛利低於'+(th?' '+th+'%':'門檻')+'、活動時間重疊、碼快到期。綠燈：最慘毛利'+(th?' ≥ '+th+'%':'達門檻')+'（門檻在試算表「儀表板設定」可調）。</div>';
   return h+'</details>';
 }
+/* 主管檢視的活動卡片：樣式同行銷「活動提案」卡片 card()，點開才看提案細節（逐字稿 9:39、11:14）
+   審核通過＝現在走到哪；退回＝為什麼退、現在等誰 */
+function managerStep(k,cls,t){return '<div class="step '+cls+'"><b>'+k+'</b>'+esc(t)+'</div>'}
+function managerMargin(p){
+  return managerStep('最慘毛利',/綠/.test(p.light)?'ok':/黃/.test(p.light)?'warn':/紅/.test(p.light)?'bad':'',(p.worstMargin||'—')+(p.light?'｜'+p.light:''));
+}
+function managerCard(c,i){
+  var r=c.review, back=r.status==='退回', day=String(r.comment).match(/\d{4}-(\d{2})-(\d{2})/);
+  var who=((r.reviewer||(back?'':'主管'))+(day?' '+day[1]+'/'+day[2]:'')).trim();
+  return '<div class="camp" id="c'+i+'"><div class="camp-head" onclick="toggle('+i+')">'+
+    '<div><div class="nm">'+esc(c.name)+'</div><div class="meta">'+esc(c.period)+'｜'+esc((who?who+' ':'')+(back?'退回 '+(r.version||''):'核准 '+(r.approvedVersion||r.version)))+'</div>'+
+    '<div class="offer">'+esc(c.offer)+'</div></div><div class="steps">'+(back?returnedSteps(c):approvedSteps(c))+
+    '</div><div class="chev">›</div></div><div class="detail" id="d'+i+'"></div></div>';
+}
+function returnedSteps(c){
+  var next='v'+((Number(String(c.review.version).replace(/\D/g,''))||0)+1);
+  // 意見裡只寫活動編號，卡片上沒有編號，補上活動名稱才看得懂
+  var why=String(c.review.comment||'').replace(/(D\d{6}) ?/g,function(m,id){var o=findC(id); return o?id+'「'+o.name+'」':m});
+  return managerMargin(c.proposal)+managerStep('退回原因','bad wide',why||'沒有填寫原因')+managerStep('目前進度','warn','等行銷修改，重送 '+next);
+}
+function approvedSteps(c){
+  var cr=c.creative, cp=c.coupon, f=c.perf;
+  var need=[['方圖',cr.square],['直圖',cr.story]].concat(cr.needVideo?[['短影音',cr.video]]:[]);
+  var miss=need.filter(function(x){return !x[1]}).map(function(x){return x[0]});
+  return managerMargin(c.proposal)+
+    (cp.code?managerStep('優惠碼','ok','✔ '+cp.code):cp.need?managerStep('優惠碼','warn','○ 待產碼'):managerStep('優惠碼','na','— 不需要'))+
+    (staleAny(c)?managerStep('素材','bad','⚠ 有舊版素材'):miss.length?managerStep('素材','warn','○ 缺'+miss.join('、')):managerStep('素材','ok','✔ '+need.map(function(x){return x[0]}).join('、')))+
+    managerStep('上線',c.live==='run'?'ok':'',(c.live==='run'?'▶ ':c.live==='wait'?'○ ':'')+(c.liveText||'未排日期'))+
+    (f?managerStep('成效','ok','ROAS '+f.roas+'｜花費 $'+num(f.spend)+'｜購買 '+f.purchases+' 筆'):managerStep('成效',c.live==='wait'?'':'warn',c.live==='wait'?'上線後顯示':'等週報回填'));
+}
 function managerDashboard(d,sections,summary){
   var h='<h2>主管重點</h2>';
   if(summary&&summary.rows.length>=2){
@@ -377,6 +409,7 @@ function managerDashboard(d,sections,summary){
     h+='<details class="manager-entry"><summary>'+esc(label)+' <strong>'+matches.length+' 檔</strong></summary>';
     h+=matches.length?matches.map(function(item){
       var c=item.campaign;
+      if(status==='審核通過'||status==='退回') return managerCard(c,item.index);
       return '<details class="manager-proposal" id="c'+item.index+'"><summary>'+esc(c.name)+' <small>'+esc(c.id)+'</small></summary>'+detail(c)+'</details>';
     }).join(''):'<p class="muted">目前沒有'+esc(label)+'。</p>';
     h+='</details>';
@@ -1275,13 +1308,13 @@ function openFromUrl(){
   var el=document.getElementById('c'+i);
   if(!el) return;
   if(DATA.role==='設計'){ el.open=true; }
-  else if(MGR){ el.closest('.manager-entry').open=true; el.open=true; }
+  else if(MGR){ el.closest('.manager-entry').open=true; if(!el.classList.contains('camp')) el.open=true; else if(!el.classList.contains('open')) toggle(i); }
   else if(!el.classList.contains('open')) toggle(i);
   goTo(el);
 }
 function toggle(i){
   var el=document.getElementById('c'+i), d=document.getElementById('d'+i);
-  if(!d.innerHTML) d.innerHTML=detail(DATA.campaigns[i]);
+  if(!d.innerHTML) d.innerHTML=detail(DATA.campaigns[i],MGR);
   el.classList.toggle('open');
 }
 /* R05 素材綁定核准版本：✔ 最新版／⚠ 舊版 */
@@ -1291,8 +1324,8 @@ if(f) return '<div><span class="badge bad" style="font-size:11px">⚠ 舊版 '+e
 return '<div><span class="badge warn" style="font-size:11px">檔名沒有版本號，無法確認是否為最新版</span></div>';}
 function videoKey(c){var v=c.creative.ver; return (v&&v.of&&v.of['短影音_有聲']!==undefined)?'短影音_有聲':'短影音';}
 function staleAny(c){var v=c.creative.ver; if(!v||!v.cur) return false; return Object.keys(v.of||{}).some(function(k){return v.of[k]&&v.of[k]!==v.cur;});}
-function detail(c){
-  var p=c.proposal, r=c.review, h='<div class="grid2">';
+function detail(c,only){ // only：只要 ① 提案（主管檢視的審核通過、退回）
+  var p=c.proposal, r=c.review, h=only?'<div>':'<div class="grid2">';
   // 提案
   h+='<div class="box"><h3>① 提案</h3><div class="kv">'+
      row('優惠',c.offer)+row('對象',c.audience)+row('主標',p.title)+row('副標',p.subtitle)+row('投放平台',c.platforms)+
@@ -1300,6 +1333,7 @@ function detail(c){
   if(p.combos.length){h+='<table style="margin-top:10px"><tr><th>購買組合</th><th>實付</th><th>毛利率</th><th>疊加最慘</th></tr>';
     p.combos.forEach(function(x){h+='<tr><td>'+esc(x.name)+'</td><td>$'+num(x.pay)+'</td><td>'+esc(x.margin)+'</td><td>'+esc(x.worst)+'</td></tr>'});h+='</table>';}
   h+='</div>';
+  if(only) return h+'</div>';
   // 審核＋優惠碼
   h+='<div class="box"><h3>② 主管審核</h3><div class="kv">'+row('狀態',r.status)+row('送審版本',r.version)+row('核准版本',r.approvedVersion)+row('審核人',r.reviewer)+row('意見',r.comment)+(c.dashRow&&c.dashRow['已登記規劃表']?row('已登記規劃表',c.dashRow['已登記規劃表']):'')+
      (r.link?row('核准稿','<a href="'+esc(r.link)+'">開啟</a>',true):'')+'</div>';
