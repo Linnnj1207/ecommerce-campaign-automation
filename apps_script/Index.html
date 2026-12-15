@@ -116,6 +116,14 @@
 .manager-entry .sec{overflow-x:auto}
 .manager-proposal{padding:8px 0;border-top:1px solid var(--line)}
 .manager-proposal summary small{color:var(--mute);margin-left:6px}
+.wcharts{display:grid;gap:12px;margin:12px 0}.wchart{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px}.wchart-t{font-weight:600;font-size:13.5px}.wchart-s{font-size:12px;color:var(--mute);margin:2px 0 10px}
+.wchart-r{display:flex;align-items:center;height:30px}.wchart-n{width:96px;font-size:13px;white-space:nowrap}.wchart-k{position:relative;flex:1;height:16px}.wchart-b{position:absolute;top:0;height:16px;border-radius:3px}
+.wchart-z{position:absolute;top:-6px;bottom:-6px;border-left:1px solid #9b918a}.wchart-v{width:70px;text-align:right;font-weight:700;font-size:13px}.wchart-d{width:190px;text-align:right;font-size:12px;color:var(--mute);white-space:nowrap}
+.wchart-avg{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--bad);z-index:2}.wchart-pv{position:absolute;top:-3px;width:3px;height:22px;background:#2b2622;border-radius:2px;z-index:3}.wchart-l{font-size:12px;color:var(--mute);margin-top:8px}
+.pchart{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:12px 14px}.pchart-t{font-weight:600;font-size:13.5px;margin-bottom:8px}
+.pchart-r{display:flex;align-items:center;height:26px}.pchart-n{width:200px;padding-right:10px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pchart-n span{color:var(--mute);font-size:11px;margin-left:6px}
+.pchart-k{position:relative;flex:1;height:16px}.pchart-b{position:absolute;top:0;height:16px;border-radius:3px}.pchart-z{position:absolute;top:-5px;bottom:-5px;border-left:1px solid #9b918a}
+.pchart-v{width:84px;text-align:right;font-size:12px;font-weight:600;white-space:nowrap}.pchart-sep{border-top:1px dashed var(--line);margin:4px 0}.pchart-l{font-size:12px;color:var(--mute);margin-top:8px}
 .profit-concl{background:#faf6f2;border-left:3px solid var(--brand);padding:8px 12px;margin:6px 0 10px;font-size:13.5px}.profit-lists{margin-top:8px;font-size:13px;line-height:1.9}.profit-lab{display:inline-block;min-width:64px;font-weight:600;margin-right:8px}.profit-est{display:inline-block;padding:0 6px;border-radius:4px;background:#eef2f7;color:#4a6584}
 .risk-red{color:var(--bad)}
 .risk-yellow{color:var(--warn)}
@@ -430,7 +438,7 @@ var used={}, pick=function(re){ return secs.filter(function(x){ return re.test(x
 var put=function(re){ var x=pick(re); if(!x) return null; used[x.title]=1; if(!(MGR&&/真的有賺|圖表/.test(x.title))) h+=section(x); return x; };
 if(pick(/投廣週報/)){
   h+='<details class="report-details"><summary>查看投廣週報與調整建議</summary>';
-  put(/投廣週報/);
+  WEEKCH=weekCharts(d); put(/投廣週報/); WEEKCH='';
   h+='<div id="send-wrap">'+sendBox()+'</div>'+detailBlock(d)+'<div id="scale-wrap">'+scaleBlock(d)+'</div>'+abBlock(d)+'</details>';
 }
 if(pick(/優惠碼成效/)){
@@ -442,7 +450,7 @@ var risk=pick(/風險燈號/);
 if(risk){ used[risk.title]=1; h+=managerRisk(risk,cs,'marketing-risk'); }
 var earn=pick(/真的有賺/); if(earn){ used[earn.title]=1; if(!MGR) h+=profitBlock(d,earn,secs); }
 h+=marginReviewBlock(d);
-put(/圖表/);
+(function(){ var c=pick(/圖表/); if(c) used[c.title]=1; })(); /* 試算表的圖表改由網頁自己畫：本週 vs 上週、各平台 ROAS 放在投廣週報；素材淨貢獻放在月底回饋 */
 // 其他沒列到的段落照原樣放最後
 secs.forEach(function(x){ if(/主管重點|每檔活動/.test(x.title)||used[x.title]) return; if(MGR&&/真的有賺|圖表/.test(x.title)) return; h+=section(x); });
   h+='</section>';
@@ -739,6 +747,40 @@ rows.forEach(function(r){
 });
 return h+'</table></div><div class="note">「—」：該平台沒有這項數據，或 0 購買算不出 CPA。ROAS 下方灰字為上週數字，新投放上週沒投所以不列。購買數與購買金額為各平台後台自行回報（R29）；新投放素材不與上週比較（R30）</div></details>';
 }
+/* 投廣週報的兩張圖（網頁自己畫，資料＝週報整體與各平台）：本週 vs 上週變化（逐字稿 6:47）、各平台 ROAS（逐字稿 7:19） */
+var WEEKCH=''; /* 投廣週報兩張圖，放在整體／各平台表格正下方 */
+function weekCharts(d){
+  var w=d.week||{}, ov=w.overall||[], nv=function(x){ var n=Number(String(x==null?'':x).replace(/[$,％%\s筆]/g,'')); return isNaN(n)?null:n; };
+  var get=function(k){ return ov.filter(function(r){return String(r.name).trim()===k;})[0]; };
+  var M=[['花費','導購 花費','$',null],['購買數','導購 購買數','筆',true],['購買金額','導購 購買金額','$',true],['CPA','導購 每筆購買成本 CPA','$',false],['ROAS','導購 廣告投資報酬率 ROAS','x',true]];
+  var rows=M.map(function(m){ var r=get(m[1]); if(!r) return null; var c=nv(r.now), p=nv(r.prev), ch=nv(r.diff); if(ch===null&&c!==null&&p) ch=Math.round((c/p-1)*1000)/10; return ch===null?null:{n:m[0],c:c,p:p,ch:ch,u:m[2],g:m[3]}; }).filter(Boolean);
+  var fmt=function(v,u){ if(v===null) return '—'; return u==='$'?'$'+num(String(Math.round(v))):u==='筆'?num(String(Math.round(v)))+' 筆':v.toFixed(2); };
+  var h='';
+  if(rows.length){
+    var mx=Math.max.apply(null,rows.map(function(r){return Math.abs(r.ch);}))||1;
+    var sp=rows.filter(function(r){return r.n==='花費';})[0], by=rows.filter(function(r){return r.n==='購買數';})[0];
+    var head=(sp&&by)?(sp.ch>by.ch?'花費漲得比購買快':'購買成長跟得上花費'):'本週 vs 上週';
+    h+='<div class="wchart"><div class="wchart-t">本週 vs 上週：'+head+'</div><div class="wchart-s">'+(sp&&by?'花費 '+(sp.ch>0?'+':'')+sp.ch+'%，購買 '+(by.ch>0?'+':'')+by.ch+'%｜':'')+'只算導購廣告，加好友另計（R35）｜本週與上週比較（R26）</div>';
+    rows.forEach(function(r){
+      var w2=Math.abs(r.ch)/mx*46, lf=r.ch>0?50:50-w2, col=r.g===null?'#8a817a':((r.ch>0)===r.g?'var(--ok)':'var(--bad)');
+      h+='<div class="wchart-r"><div class="wchart-n">'+r.n+'</div><div class="wchart-k"><div class="wchart-z" style="left:50%"></div><div class="wchart-b" style="left:'+lf.toFixed(2)+'%;width:'+w2.toFixed(2)+'%;background:'+col+'"></div></div><div class="wchart-v" style="color:'+col+'">'+(r.ch>0?'+':r.ch<0?'−':'')+Math.abs(r.ch).toFixed(1)+'%</div><div class="wchart-d">'+fmt(r.p,r.u)+' → '+fmt(r.c,r.u)+'</div></div>';
+    });
+    h+='<div class="wchart-l"><span style="color:var(--ok)">■ 變好</span>　<span style="color:var(--bad)">■ 變差</span>　<span style="color:#8a817a">■ 花費（中性）</span></div></div>';
+  }
+  var ph=w.platHead||[], pr=w.plat||[], P=function(r,k){var i=ph.indexOf(k);return i<0?'':r[i];};
+  var avgR=get('導購 廣告投資報酬率 ROAS'), avg=avgR?nv(avgR.now):null;
+  var pl=pr.map(function(r){ return {n:String(P(r,'平台')),c:nv(P(r,'ROAS')),p:nv(P(r,'上週 ROAS'))}; }).filter(function(x){return x.n&&x.c!==null;}).sort(function(a,b){return b.c-a.c;});
+  if(pl.length){
+    var top=Math.max.apply(null,pl.map(function(x){return Math.max(x.c,x.p||0);}).concat([avg||0]))*1.08||1;
+    h+='<div class="wchart"><div class="wchart-t">各平台 ROAS（本週）</div><div class="wchart-s">'+(avg!==null?'紅色虛線＝整體平均 '+avg.toFixed(2)+'；':'')+'黑色短線＝上週</div>';
+    pl.forEach(function(x){
+      var col=avg===null||x.c>=avg?'var(--ok)':'var(--bad)', chg=x.p?Math.round((x.c/x.p-1)*100):null;
+      h+='<div class="wchart-r"><div class="wchart-n">'+esc(x.n)+'</div><div class="wchart-k">'+(avg!==null?'<div class="wchart-avg" style="left:'+(avg/top*100).toFixed(2)+'%"></div>':'')+'<div class="wchart-b" style="left:0;width:'+(x.c/top*100).toFixed(2)+'%;background:'+col+'"></div>'+(x.p?'<div class="wchart-pv" style="left:'+(x.p/top*100).toFixed(2)+'%"></div>':'')+'</div><div class="wchart-v" style="color:'+col+'">'+x.c.toFixed(2)+'</div><div class="wchart-d">'+(x.p?'上週 '+x.p.toFixed(2)+'（'+(chg>=0?'+':'−')+Math.abs(chg)+'%）':'—')+'</div></div>';
+    });
+    h+='<div class="wchart-l"><span style="color:var(--ok)">■ 高於整體平均</span>　<span style="color:var(--bad)">■ 低於整體平均</span>　平台之間怎麼挪預算，逐字稿沒給標準（R27），只供參考</div></div>';
+  }
+  return h?'<div class="wcharts">'+h+'</div>':'';
+}
 /* 月底回饋：活動類型（Python activity_rank.py）＋素材（週報素材明細，估算淨貢獻）合成一區（逐字稿 10:34、11:14） */
 function profitBlock(d,earn,secs){
   var h='<h2>🏷 月底回饋：哪種活動、哪種素材真的有賺 <small>R38｜給下個月提案參考</small></h2><div class="sec">';
@@ -819,6 +861,19 @@ function profitBlock(d,earn,secs){
     if(loss.length) h+='<div><span class="profit-lab" style="color:var(--bad)">⚠ 未回本</span>'+loss.map(function(x){return esc(x.name);}).join('、')+'</div>';
     if(watch.length) h+='<div><span class="profit-lab" style="color:var(--warn)">👀 需觀察</span>'+watch.map(function(x){return esc(x.name);}).join('、')+'</div>';
     h+='</div>';
+  }
+  /* 長條圖：有賺前 5 名（綠）vs 未回本（紅），需觀察不畫（逐字稿 8:27）；取代試算表那張一週版的圖 */
+  var bars=top5.concat(loss.slice(0,5).reverse());
+  if(bars.length){
+    var negMax=Math.max.apply(null,[0].concat(bars.map(function(x){return x.net<0?-x.net:0;}))), posMax=Math.max.apply(null,[0].concat(bars.map(function(x){return x.net>0?x.net:0;})));
+    var tot=negMax+posMax||1, z=negMax/tot*100;
+    h+='<div class="pchart"><div class="pchart-t">估算淨貢獻：有賺前 '+top5.length+' 名 vs 未回本（'+(pf&&pf.rows.length?'近一個月':'本週')+'）</div>';
+    bars.forEach(function(x,i){
+      if(i===top5.length&&i>0) h+='<div class="pchart-sep"></div>';
+      var wd=Math.abs(x.net)/tot*100, lf=x.net>0?z:z-wd, col=x.net>0?'var(--ok)':'var(--bad)';
+      h+='<div class="pchart-r"><div class="pchart-n">'+esc(x.name)+'<span>'+esc(x.plat)+'</span></div><div class="pchart-k"><div class="pchart-z" style="left:'+z.toFixed(2)+'%"></div><div class="pchart-b" style="left:'+lf.toFixed(2)+'%;width:'+wd.toFixed(2)+'%;background:'+col+'"></div></div><div class="pchart-v" style="color:'+col+'">'+money(x.net)+'</div></div>';
+    });
+    h+='<div class="pchart-l"><span style="color:var(--ok)">■ 有賺</span>　<span style="color:var(--bad)">■ 未回本</span>　需觀察的新素材不畫入（R31）</div></div>';
   }
   h+='<div class="note">估算淨貢獻＝購買金額 × '+Math.round(m*100)+'% − 花費（<span class="profit-est">'+Math.round(m*100)+'% 為估算值，AI 建議</span>）。未回本＝估算為負，下月提案避免沿用；需觀察＝新素材 0 購買，不列排名（R31）；加好友廣告不列入（R35）。</div>';
   return h+'</div>';
@@ -1144,7 +1199,7 @@ function section(x){
       var body=x.rows.slice(index+1,endAt);
       materialEnd=endAt; close(); head=null; skip=false;
       h+='<div class="split-wrap">'+splitTable(r.slice(0,pc),body.map(function(b){return b.slice(0,pc);}),null,'split-overall');
-      h+=splitTable(r.slice(pc),body.map(function(b){return b.slice(pc);}),'判讀','split-plat')+'</div>';
+      h+=splitTable(r.slice(pc),body.map(function(b){return b.slice(pc);}),'判讀','split-plat')+'</div>'+(WEEKCH||'');
       return;
     }
     var filled=r.filter(String).length;
