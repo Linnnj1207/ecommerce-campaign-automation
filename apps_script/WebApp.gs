@@ -184,10 +184,11 @@ var gh = webGithub_(month, noCache, verMap);
         color: p['排版色系參考'] || '', model: p['模特參考'] || '', basis: p['發想依據'] || '',
         combos: [1, 2, 3].map(function (n) {
           return { name: p['組合' + n] || '', pay: p['組合' + n + '_實付'] || '', margin: p['組合' + n + '_毛利率'] || '',
-                   worst: p['組合' + n + '_最慘疊加毛利率'] || '' };
+                   worst: p['組合' + n + '_最慘疊加毛利率'] || '', orig: p['組合' + n + '_原價'] || '' };
         }).filter(function (c) { return c.name; }),
         worstMargin: r['試算最低毛利'] || p['最慘毛利率'] || '',
-        light: p['毛利燈號'] || '', check: p['系統檢核'] || ''
+        light: p['毛利燈號'] || '', check: p['系統檢核'] || '',
+        worstCase: p['最慘情境'] || '', threshold: p['門檻'] || ''
       },
       // ② 主管審核（R05）
       review: {
@@ -216,6 +217,12 @@ square: files['方圖'] || '', story: files['直圖'] || '',
         revenue: r['購買金額（NT$）'], cpa: r['CPA（NT$）'], roas: r['ROAS']
       } : null
     };
+  });
+  // 素材往返審核：每檔每種素材還沒確認的意見數（活動卡顯示「💬 n 則待處理」）
+  var reviewOpen = webReviewOpenCounts_();
+  campaigns.forEach(function (c) {
+    var r = reviewOpen[c.id];
+    c.creative.reviewOpen = r && r.ver === c.review.approvedVersion ? r : {};
   });
 
   if (role === '設計') {
@@ -360,7 +367,10 @@ function webSubmit(id, note) {
     lock.releaseLock();
   }
   // 送審後自動推 LINE 審核卡片給主管（n8n lumi 06「遠端送審」入口，只推這一檔；R05）
-  var line = webCallN8n_('lumi-06', { source: 'apps-script', proposal: id });
+  // 企業回饋：主管審案習慣看簡報 → 送審時自動做一份直式提案簡報，只分享給主管；失敗不擋送審
+  var deck = '';
+  try { deck = webMakeDeck_(id); } catch (e) { console.warn('提案簡報產生失敗：' + e); }
+  var line = webCallN8n_('lumi-06', { source: 'apps-script', proposal: id, deck: deck });
   if (typeof refresh_ === 'function') { try { refresh_(); } catch (e) { console.warn(e); } }
   var out = webGetData(false, false);
   out.lineNotice = { ok: line.ok, message: line.ok ? '已用 LINE 推給主管審核' : line.message };
@@ -1203,4 +1213,436 @@ function webSetMaterialStatus(id, status) {
     lock.releaseLock();
   }
   return webGetData(false, false);
+}
+
+/* ---------------- 提案簡報（企業回饋：主管審案習慣看簡報） ----------------
+ * 行銷按「送審」時產生一份橫式（16:9）Google 簡報，4 頁：封面、提案重點、毛利試算、時程與素材。
+ * 只分享給主管帳號（檢視權限、不寄通知信）；簡報只供閱讀，要改就在 LINE 按「要修改／退回」。
+ * 第一次使用要由專案擁有者在編輯器執行 lumiAuthorizeDeck() 授權（建立簡報、雲端硬碟）。
+ */
+var DECK_MANAGER_EMAIL = 'linnnj.pan@gmail.com';
+var DECK_FOLDER = 'lumi 提案簡報';
+var DECK_W = 720, DECK_H = 405; // 16:9（點），Google 簡報預設尺寸
+
+/** 測試：只產生 D261203 的提案簡報並印出連結（不推 LINE） */
+function lumiTestDeck() {
+  var u = webMakeDeck_('D261203');
+  Logger.log(u);
+  return u;
+}
+
+/** 第一次使用：在編輯器選這個函式按「執行」，依畫面完成授權（會建立並刪掉一份測試簡報） */
+function lumiAuthorizeDeck() {
+  var p = SlidesApp.create('lumi 授權測試（可刪）');
+  DriveApp.getFileById(p.getId()).setTrashed(true);
+  return '授權完成';
+}
+
+function webMakeDeck_(id) {
+  var d = webGetData(false, false);
+  var c = (d.campaigns || []).filter(function (x) { return x.id === id; })[0];
+  if (!c) throw new Error('找不到 ' + id);
+  var ver = c.review.version || 'v1';
+  var p = SlidesApp.create(id + ' ' + c.name + '｜提案簡報 ' + ver);
+  var s = p.getSlides();
+  var today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  webDeckCover_(p.appendSlide(SlidesApp.PredefinedLayout.BLANK), c, ver, today);
+  webDeckWhy_(p.appendSlide(SlidesApp.PredefinedLayout.BLANK), c);
+  webDeckMargin_(p.appendSlide(SlidesApp.PredefinedLayout.BLANK), c);
+  webDeckPlan_(p.appendSlide(SlidesApp.PredefinedLayout.BLANK), c, d.campaigns || []);
+  for (var i = s.length - 1; i >= 0; i--) s[i].remove(); // 刪掉新簡報自帶的標題頁
+  p.saveAndClose();
+  var file = DriveApp.getFileById(p.getId());
+  var folders = DriveApp.getFoldersByName(DECK_FOLDER);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(DECK_FOLDER);
+  file.moveTo(folder);
+  webDeckShare_(p.getId(), DECK_MANAGER_EMAIL);
+  // LINE 內建瀏覽器多半沒登入 Google → 用外部瀏覽器開（主管帳號才看得到）
+  return 'https://docs.google.com/presentation/d/' + p.getId() + '/present?openExternalBrowser=1';
+}
+
+/** 只給主管檢視權限，不寄通知信 */
+function webDeckShare_(fileId, email) {
+  var res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + fileId +
+    '/permissions?sendNotificationEmail=false', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: JSON.stringify({ role: 'reader', type: 'user', emailAddress: email })
+  });
+  if (res.getResponseCode() >= 300) throw new Error('分享簡報失敗：' + res.getContentText().slice(0, 200));
+}
+
+var DECK_FONT = 'Noto Sans TC';
+function webDeckText_(slide, str, x, y, w, h, size, color, bold, align) {
+  var b = slide.insertTextBox(String(str), x, y, w, h);
+  var st = b.getText().getTextStyle();
+  st.setFontFamily(DECK_FONT).setFontSize(size).setForegroundColor(color || '#2b2522').setBold(!!bold);
+  if (align) b.getText().getParagraphStyle().setParagraphAlignment(align);
+  b.setContentAlignment(SlidesApp.ContentAlignment.TOP);
+  return b;
+}
+function webDeckBox_(slide, x, y, w, h, fill, line) {
+  var r = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, x, y, w, h);
+  r.getFill().setSolidFill(fill);
+  if (line) r.getBorder().getLineFill().setSolidFill(line); else r.getBorder().setTransparent();
+  return r;
+}
+function webDeckFoot_(slide, left, page) {
+  webDeckText_(slide, left, 40, DECK_H - 30, 420, 20, 8, '#9a918a');
+  webDeckText_(slide, page + ' / 4', DECK_W - 100, DECK_H - 30, 60, 20, 8, '#9a918a', false, SlidesApp.ParagraphAlignment.END);
+}
+function webDeckTitle_(slide, str) { webDeckText_(slide, str, 40, 24, DECK_W - 80, 40, 20, '#8e5a6b', true); }
+function webDeckLight_(c) {
+  var l = c.proposal.light || '', m = c.proposal.worstMargin || '';
+  return { text: '最慘毛利 ' + m + (l ? '｜' + l : ''),
+           fill: /紅/.test(l) ? '#fbe3e0' : /黃/.test(l) ? '#fbf1d6' : '#e3f1e8',
+           color: /紅/.test(l) ? '#c0392b' : /黃/.test(l) ? '#a07800' : '#1e7a46' };
+}
+
+function webDeckCover_(s, c, ver, today) {
+  s.getBackground().setSolidFill('#0B132B');
+  webDeckText_(s, '12 月活動提案｜' + c.id + '｜送審 ' + ver, 48, 60, DECK_W - 96, 22, 11, '#FFD700');
+  webDeckText_(s, c.name, 48, 88, DECK_W - 96, 56, 32, '#ffffff', true);
+  webDeckText_(s, c.offer, 48, 150, DECK_W - 96, 34, 17, '#ffffff');
+  var chips = [c.period, c.audience || '全會員', String(c.platforms || '').replace(/[、;；]/g, '・')], x = 48;
+  chips.forEach(function (t) {
+    var w = Math.min(240, 30 + String(t).length * 13);
+    webDeckBox_(s, x, 214, w, 30, '#1c2541', '#5b6386');
+    webDeckText_(s, t, x + 10, 220, w - 16, 22, 12, '#ffffff'); x += w + 10;
+  });
+  var L = webDeckLight_(c), lw = 30 + L.text.length * 13;
+  webDeckBox_(s, 48, 256, lw, 32, L.fill, L.color);
+  webDeckText_(s, L.text, 58, 263, lw - 16, 22, 13, L.color, true);
+  webDeckText_(s, 'lumi 提案系統自動產生', 48, DECK_H - 30, 240, 20, 8, '#9aa3b8');
+  webDeckText_(s, today + ' 送審', DECK_W - 188, DECK_H - 30, 140, 20, 8, '#9aa3b8', false, SlidesApp.ParagraphAlignment.END);
+}
+
+function webDeckWhy_(s, c) {
+  webDeckTitle_(s, '為什麼做這檔');
+  var parts = String(c.proposal.basis || '').split(/。/).map(function (x) { return x.trim(); }).filter(String).slice(0, 3);
+  if (!parts.length) parts = ['（提案未填發想依據）'];
+  webDeckText_(s, parts.map(function (x) { return '•  ' + x + '。'; }).join('\n'), 40, 74, DECK_W - 80, 170, 13, '#2b2522');
+  var kv = [['主標', c.proposal.title], ['副標', c.proposal.subtitle], ['門檻', c.proposal.threshold]].filter(function (x) { return x[1]; });
+  var y = 262;
+  kv.forEach(function (x) {
+    webDeckText_(s, x[0], 40, y, 70, 22, 12, '#888888');
+    webDeckText_(s, x[1], 120, y, DECK_W - 160, 22, 12, '#2b2522'); y += 26;
+  });
+  webDeckFoot_(s, '資料：提案 AI 草稿、10/1–11/27 訂單', 2);
+}
+
+function webDeckMargin_(s, c) {
+  var L = webDeckLight_(c), combos = c.proposal.combos || [];
+  webDeckTitle_(s, '毛利試算：最慘疊加 ' + (c.proposal.worstMargin || '—'));
+  if (combos.length) {
+    var t = s.insertTable(combos.length + 1, 4, 40, 70, DECK_W - 80, 30 * (combos.length + 1));
+    var head = ['建議組合', '原價', '實付', '毛利率'];
+    head.forEach(function (h0, j) { t.getCell(0, j).getText().setText(h0); });
+    combos.forEach(function (k, i) {
+      [String(k.name).split(/[：:]/)[0], k.orig ? webDeckMoney_(k.orig) : '—', webDeckMoney_(k.pay), k.margin].forEach(function (v, j) { t.getCell(i + 1, j).getText().setText(String(v)); });
+    });
+    for (var r = 0; r <= combos.length; r++) for (var j = 0; j < 4; j++) {
+      var cell = t.getCell(r, j);
+      cell.getFill().setSolidFill(r === 0 ? '#f3efeb' : '#ffffff');
+      cell.getText().getTextStyle().setFontFamily(DECK_FONT).setFontSize(r === 0 ? 10 : 11)
+        .setForegroundColor(r === 0 ? '#888888' : (j === 3 ? '#1e7a46' : '#2b2522')).setBold(j === 3 && r > 0);
+      if (j > 0) cell.getText().getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.END);
+    }
+  }
+  var wm = parseFloat(String(c.proposal.worstMargin).replace('%', '')) || 0, barW = 360, y = 250;
+  webDeckText_(s, '最慘疊加', 40, y, 80, 20, 11, '#2b2522');
+  webDeckBox_(s, 130, y + 4, Math.max(6, barW * Math.min(wm, 100) / 100), 12, L.color);
+  webDeckText_(s, c.proposal.worstMargin || '—', 140 + barW * Math.min(wm, 100) / 100, y, 80, 20, 11, L.color, true);
+  y += 26;
+  webDeckText_(s, '黃燈門檻', 40, y, 80, 20, 11, '#2b2522');
+  webDeckBox_(s, 130, y + 4, barW * 0.3, 12, '#c9a227');
+  webDeckText_(s, '30%', 140 + barW * 0.3, y, 60, 20, 11, '#a07800');
+  if (c.proposal.worstCase) webDeckText_(s, '最慘情境：' + c.proposal.worstCase, 40, y + 30, DECK_W - 80, 36, 10, '#8a817a');
+  webDeckFoot_(s, '逐字稿 5:06 最慘毛利｜2:57 疊加', 3);
+}
+
+function webDeckPlan_(s, c, all) {
+  var month = c.startMonth, mm = Number(String(month).slice(5)) || 12;
+  var list = all.filter(function (x) { return x.startMonth === month && x.period; });
+  var overlap = list.some(function (x) { return x.id !== c.id && x.review.status === '審核通過' && webDeckOverlap_(x, c); });
+  webDeckTitle_(s, mm + ' 月時程' + (overlap ? '：與已核准活動重疊' : '：不重疊'));
+  // 一檔一列：左邊名稱與期間，右邊 1 日～月底的時間軸色條
+  var lx = 40, tx0 = 300, tx1 = DECK_W - 40, days = 31, y = 76;
+  [[1, mm + '/1'], [15, mm + '/15'], [31, mm + '/31']].forEach(function (d0) {
+    webDeckText_(s, d0[1], tx0 + (tx1 - tx0) * (d0[0] - 1) / (days - 1) - 12, y - 4, 50, 14, 8, '#999999');
+  });
+  var day = function (t) { var m = String(t).match(/\/(\d+)/); return m ? Number(m[1]) : 1; };
+  list.sort(function (a, b) { return day(a.period.split('–')[0]) - day(b.period.split('–')[0]); });
+  var rows = list.slice(0, 7);
+  rows.forEach(function (x, k) {
+    var p = x.period.split('–'), a = day(p[0]), b = day(p[1] || p[0]), me = x.id === c.id, ry = y + 14 + k * 24;
+    if (me) webDeckBox_(s, lx - 6, ry - 2, tx1 - lx + 12, 22, '#eef0f6');
+    webDeckText_(s, (me ? '▶ 本案　' : '') + x.name + '　' + x.period + (me ? '' : '｜' + x.review.status),
+      lx, ry + 1, tx0 - lx - 12, 18, 9.5, me ? '#0B132B' : '#5b524c', me);
+    var bx = tx0 + (tx1 - tx0) * (a - 1) / (days - 1), bw = Math.max(8, (tx1 - tx0) * (b - a + 1) / (days - 1));
+    if (bx + bw > tx1) bw = tx1 - bx;
+    webDeckBox_(s, bx, ry + 4, bw, 12, me ? '#0B132B' : '#b9b0aa');
+  });
+  var y2 = y + 22 + rows.length * 24 + 6;
+  var media = ['方圖', '直圖'].concat(/短影音/.test(String(c.platforms || '')) ? ['短影音'] : []).join('、');
+  var col = String(c.proposal.color || '').split(/；|;/)[0];
+  webDeckBox_(s, 40, y2, DECK_W - 80, col ? 54 : 32, '#faf8f6');
+  webDeckText_(s, '素材：' + media + '（核准後系統自動產出）' + (col ? '\n主視覺：' + col : ''), 52, y2 + 8, DECK_W - 104, 44, 11, '#2b2522');
+  webDeckText_(s, '看完請回 LINE 按：核准／要修改／退回', 40, y2 + (col ? 62 : 40), DECK_W - 80, 20, 11, '#8a817a');
+  webDeckFoot_(s, '逐字稿 2:22 審核｜3:12 未核准不產素材', 4);
+}
+
+function webDeckMoney_(v) {
+  var n = Number(String(v).replace(/[^\d.]/g, ''));
+  return isNaN(n) || String(v) === '' ? String(v) : '$' + n.toLocaleString('en-US');
+}
+
+function webDeckOverlap_(a, b) {
+  var pa = String(a.period).split('–'), pb = String(b.period).split('–');
+  var n = function (t) { var m = String(t).match(/(\d+)\/(\d+)/); return m ? Number(m[1]) * 100 + Number(m[2]) : 0; };
+  return n(pa[0]) <= n(pb[1]) && n(pb[0]) <= n(pa[1]);
+}
+
+/* ---------------- 素材往返審核（企業回饋：素材往返重工、LINE 難追） ----------------
+ * 每張素材（方圖、直圖、短影音）一個審核頁：…/exec?id=D261203&review=方圖
+ * - 版本：每次素材內容變了（系統產出、設計上傳、還原、腳本重產）就存一份到雲端硬碟，編成 V1、V2…
+ * - 意見：可標在圖上（x、y 百分比）或影片秒數；狀態 待修改 → 已修改（設計上傳新版時勾選）→ 已確認（提意見的人）
+ * - LINE 只提醒＋附審核頁連結（n8n「lumi 素材審核通知」）
+ * 紀錄在試算表「素材審核紀錄」分頁，一列一個事件，不改其他分頁。
+ */
+var REVIEW_TAB = '素材審核紀錄';
+var REVIEW_HEAD = ['時間', '類型', '活動編號', '核准版本', '素材', '版次', '意見ID', '角色', '帳號', '內容',
+  '標記X', '標記Y', '秒數', '狀態', '檔案ID', '雜湊', '回應意見'];
+var REVIEW_FOLDER = 'lumi 素材版本（審核用）';
+var REVIEW_KINDS = ['方圖', '直圖', '短影音'];
+
+function webReviewSheet_() {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(REVIEW_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(REVIEW_TAB);
+    sh.getRange(1, 1, 1, REVIEW_HEAD.length).setValues([REVIEW_HEAD]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function webReviewRows_(id, ver, kind) {
+  var sh = webReviewSheet_();
+  var n = sh.getLastRow();
+  if (n < 2) return [];
+  var v = sh.getRange(2, 1, n - 1, REVIEW_HEAD.length).getDisplayValues();
+  return v.map(function (r) {
+    var o = {}; REVIEW_HEAD.forEach(function (h, i) { o[h] = r[i]; }); return o;
+  }).filter(function (o) {
+    return (!id || o['活動編號'] === id) && (!ver || o['核准版本'] === ver) && (!kind || o['素材'] === kind);
+  });
+}
+
+function webReviewAppend_(o) {
+  o['時間'] = o['時間'] || Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm:ss');
+  webReviewSheet_().appendRow(REVIEW_HEAD.map(function (h) { return o[h] === undefined ? '' : o[h]; }));
+}
+
+/** 誰在操作：預覽模式沒有登入 → 用網頁上「我是」選的角色；正式上線依帳號 */
+function webReviewWho_(role) {
+  var real = webRole_();
+  var r = webPreview_() && ['主管', '行銷', '設計'].indexOf(role) >= 0 ? role : real;
+  var email = '';
+  try { email = Session.getActiveUser().getEmail() || ''; } catch (e) {}
+  return { role: r, email: email };
+}
+
+function webReviewCheck_(id, kind) {
+  if (!/^D\d{6}$/.test(String(id || ''))) throw new Error('活動編號格式不對');
+  if (REVIEW_KINDS.indexOf(kind) < 0) throw new Error('素材種類不對');
+}
+
+function webReviewCampaign_(id) {
+  var d = webGetData(false, false);
+  var c = (d.campaigns || []).filter(function (x) { return x.id === id; })[0];
+  if (!c) throw new Error('找不到 ' + id);
+  if (!c.approved) throw new Error(id + ' 還沒核准，沒有素材可以審核');
+  return c;
+}
+
+function webReviewSource_(c, kind) {
+  return kind === '方圖' ? c.creative.square : kind === '直圖' ? c.creative.story : c.creative.video;
+}
+
+/** 素材內容變了就存一版（雲端硬碟，知道連結的人可看，跟 GitHub 公開素材同等級） */
+function webReviewSnapshot_(c, kind, who, note, responds) {
+  var src = webReviewSource_(c, kind);
+  if (!src) return null;
+  var ver = c.review.approvedVersion || 'v1';
+  var res = UrlFetchApp.fetch(src, { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return null;
+  var blob = res.getBlob();
+  var hash = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, blob.getBytes())
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+  var versions = webReviewRows_(c.id, ver, kind).filter(function (o) { return o['類型'] === '版本'; });
+  var last = versions[versions.length - 1];
+  if (last && last['雜湊'] === hash) return null;
+  var rev = 'V' + (versions.length + 1);
+  var folders = DriveApp.getFoldersByName(REVIEW_FOLDER);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(REVIEW_FOLDER);
+  var ext = kind === '短影音' ? '.mp4' : '.png';
+  var file = folder.createFile(blob.setName(c.id + '_' + ver + '_' + kind + '_' + rev + ext));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  webReviewAppend_({ '類型': '版本', '活動編號': c.id, '核准版本': ver, '素材': kind, '版次': rev,
+    '角色': who ? who.role : '系統', '帳號': who ? who.email : '', '內容': note || (versions.length ? '素材已更新' : '核准後系統產出'),
+    '檔案ID': file.getId(), '雜湊': hash, '回應意見': (responds || []).join(',') });
+  return rev;
+}
+
+function webReviewUrl_(id, kind) {
+  return ScriptApp.getService().getUrl() + '?id=' + id + '&review=' + encodeURIComponent(kind);
+}
+
+function webReviewNotify_(to, text, id, kind) {
+  to = (to || []).filter(function (r, i, a) { return r && a.indexOf(r) === i; });
+  if (!to.length) return { ok: true };
+  return webCallN8n_('lumi-review-notice', { source: 'apps-script', to: to,
+    text: text + '\n👉 打開審核頁：' + webReviewUrl_(id, kind) });
+}
+
+/** 審核頁要的資料；順便檢查素材有沒有變（變了就自動存新版） */
+function webReview(id, kind) {
+  requireWebRole_(['主管', '行銷', '設計']);
+  webReviewCheck_(id, kind);
+  var c = webReviewCampaign_(id);
+  var ver = c.review.approvedVersion || 'v1';
+  var lock = LockService.getDocumentLock();
+  if (lock.tryLock(15000)) {
+    try { webReviewSnapshot_(c, kind, null, '', []); } catch (e) { console.warn('素材存版失敗：' + e); }
+    finally { lock.releaseLock(); }
+  }
+  var rows = webReviewRows_(id, ver, kind);
+  var versions = rows.filter(function (o) { return o['類型'] === '版本'; }).map(function (o) {
+    var fid = o['檔案ID'];
+    return { rev: o['版次'], role: o['角色'], email: o['帳號'], time: o['時間'], note: o['內容'],
+      responds: o['回應意見'] ? o['回應意見'].split(',') : [],
+      img: kind === '短影音' ? '' : 'https://lh3.googleusercontent.com/d/' + fid,
+      play: kind === '短影音' ? 'https://drive.google.com/file/d/' + fid + '/preview' : '',
+      download: 'https://drive.google.com/uc?export=download&id=' + fid };
+  });
+  var comments = {}, order = [];
+  rows.forEach(function (o) {
+    var cid = o['意見ID'];
+    if (o['類型'] === '意見') {
+      comments[cid] = { cid: cid, no: order.length + 1, rev: o['版次'], role: o['角色'], email: o['帳號'], time: o['時間'],
+        text: o['內容'], x: o['標記X'], y: o['標記Y'], sec: o['秒數'], status: '待修改', replies: [], fixedIn: '' };
+      order.push(cid);
+    } else if (comments[cid] && o['類型'] === '回覆') {
+      comments[cid].replies.push({ role: o['角色'], time: o['時間'], text: o['內容'] });
+    } else if (comments[cid] && o['類型'] === '狀態') {
+      comments[cid].status = o['狀態'];
+      if (o['狀態'] === '已修改') comments[cid].fixedIn = o['版次'];
+      if (o['內容']) comments[cid].replies.push({ role: o['角色'], time: o['時間'], text: o['內容'] });
+    }
+  });
+  return {
+    id: id, name: c.name, ver: ver, kind: kind, period: c.period,
+    current: versions.length ? versions[versions.length - 1].rev : '',
+    live: webReviewSource_(c, kind),
+    versions: versions,
+    comments: order.map(function (k) { return comments[k]; }),
+    canUpload: kind !== '短影音',
+    me: webRole_(), preview: !!webPreview_()
+  };
+}
+
+function webReviewComment(id, kind, rev, text, x, y, sec, role) {
+  requireWebRole_(['主管', '行銷', '設計']);
+  webReviewCheck_(id, kind);
+  text = String(text || '').trim();
+  if (!text) throw new Error('請先寫意見');
+  if (text.length > 500) throw new Error('意見請在 500 字以內');
+  var c = webReviewCampaign_(id), who = webReviewWho_(role);
+  var cid = 'C' + new Date().getTime().toString(36);
+  var num = function (v, max) { var n = Number(v); return v === '' || v === null || isNaN(n) ? '' : Math.max(0, Math.min(max, Math.round(n * 10) / 10)); };
+  webReviewAppend_({ '類型': '意見', '活動編號': id, '核准版本': c.review.approvedVersion || 'v1', '素材': kind,
+    '版次': String(rev || ''), '意見ID': cid, '角色': who.role, '帳號': who.email, '內容': text,
+    '標記X': num(x, 100), '標記Y': num(y, 100), '秒數': num(sec, 600), '狀態': '待修改' });
+  var to = who.role === '設計' ? ['行銷'] : ['設計'];
+  var line = webReviewNotify_(to, '🖍 ' + id + ' ' + c.name + '｜' + kind + ' 有新意見（' + who.role + '）\n「' + text.slice(0, 60) + '」', id, kind);
+  var out = webReview(id, kind); out.notice = line; return out;
+}
+
+function webReviewReply(id, kind, cid, text, role) {
+  requireWebRole_(['主管', '行銷', '設計']);
+  webReviewCheck_(id, kind);
+  text = String(text || '').trim();
+  if (!text) throw new Error('請先寫回覆');
+  var c = webReviewCampaign_(id), who = webReviewWho_(role);
+  var base = webReviewRows_(id, c.review.approvedVersion || 'v1', kind).filter(function (o) { return o['類型'] === '意見' && o['意見ID'] === cid; })[0];
+  if (!base) throw new Error('找不到這則意見');
+  webReviewAppend_({ '類型': '回覆', '活動編號': id, '核准版本': c.review.approvedVersion || 'v1', '素材': kind,
+    '意見ID': cid, '角色': who.role, '帳號': who.email, '內容': text.slice(0, 500) });
+  var to = who.role === base['角色'] ? ['設計'] : [base['角色']];
+  var line = webReviewNotify_(to, '💬 ' + id + '｜' + kind + ' 意見有新回覆（' + who.role + '）\n「' + text.slice(0, 60) + '」', id, kind);
+  var out = webReview(id, kind); out.notice = line; return out;
+}
+
+/** 提意見的人確認（已確認）或退回再改（待修改） */
+function webReviewStatus(id, kind, cid, status, role) {
+  requireWebRole_(['主管', '行銷', '設計']);
+  webReviewCheck_(id, kind);
+  if (['已確認', '待修改'].indexOf(status) < 0) throw new Error('狀態不對');
+  var c = webReviewCampaign_(id), who = webReviewWho_(role), ver = c.review.approvedVersion || 'v1';
+  var rows = webReviewRows_(id, ver, kind);
+  if (!rows.some(function (o) { return o['類型'] === '意見' && o['意見ID'] === cid; })) throw new Error('找不到這則意見');
+  webReviewAppend_({ '類型': '狀態', '活動編號': id, '核准版本': ver, '素材': kind, '意見ID': cid,
+    '角色': who.role, '帳號': who.email, '狀態': status });
+  var data = webReview(id, kind);
+  var left = data.comments.filter(function (x) { return x.status !== '已確認'; }).length;
+  var no = (data.comments.filter(function (x) { return x.cid === cid; })[0] || {}).no || '';
+  data.notice = webReviewNotify_(['設計'], (status === '已確認' ? '✅ ' : '↩ ') + id + '｜' + kind + ' 意見 ' + no + ' ' +
+    (status === '已確認' ? '已確認' : '要再修改') + '（' + who.role + '），還有 ' + left + ' 則未確認', id, kind);
+  return data;
+}
+
+/** 設計在審核頁上傳（或還原）後：存新版、把勾選的意見改成已修改、通知提意見的人 */
+function webReviewUploaded(id, kind, responds, note, role) {
+  requireWebRole_(['設計']);
+  webReviewCheck_(id, kind);
+  var c = webReviewCampaign_(id), who = webReviewWho_(role), ver = c.review.approvedVersion || 'v1';
+  responds = (responds || []).map(String).filter(function (x) { return /^C[0-9a-z]+$/.test(x); });
+  var rev = webReviewSnapshot_(c, kind, who, String(note || '').slice(0, 200) || '設計上傳修改版', responds);
+  var rows = webReviewRows_(id, ver, kind);
+  var authors = [];
+  responds.forEach(function (cid) {
+    var base = rows.filter(function (o) { return o['類型'] === '意見' && o['意見ID'] === cid; })[0];
+    if (!base) return;
+    authors.push(base['角色']);
+    webReviewAppend_({ '類型': '狀態', '活動編號': id, '核准版本': ver, '素材': kind, '意見ID': cid, '版次': rev || '',
+      '角色': who.role, '帳號': who.email, '狀態': '已修改', '內容': note ? String(note).slice(0, 200) : '' });
+  });
+  var data = webReview(id, kind);
+  var nos = data.comments.filter(function (x) { return responds.indexOf(x.cid) >= 0; }).map(function (x) { return x.no; });
+  data.notice = webReviewNotify_(authors.length ? authors : ['行銷'], '🎨 設計已上傳 ' + id + ' ' + c.name + '｜' + kind + ' ' + (data.current || '') +
+    (nos.length ? '\n回應意見 ' + nos.join('、') + '，請確認' : '\n請確認新版'), id, kind);
+  return data;
+}
+
+/** 活動卡用：每檔每種素材還沒確認的意見數 */
+function webReviewOpenCounts_() {
+  var out = {};
+  try {
+    var rows = webReviewRows_('', '', '');
+    var st = {};
+    rows.forEach(function (o) {
+      var k = o['活動編號'] + '|' + o['核准版本'] + '|' + o['素材'];
+      if (o['類型'] === '意見') st[k + '|' + o['意見ID']] = '待修改';
+      if (o['類型'] === '狀態' && st[k + '|' + o['意見ID']] !== undefined) st[k + '|' + o['意見ID']] = o['狀態'];
+    });
+    Object.keys(st).forEach(function (k) {
+      if (st[k] === '已確認') return;
+      var p = k.split('|'), id = p[0], ver = p[1], kind = p[2];
+      out[id] = out[id] || { ver: ver };
+      if (out[id].ver !== ver) return;
+      out[id][kind] = (out[id][kind] || 0) + 1;
+    });
+  } catch (e) { console.warn(e); }
+  return out;
 }
