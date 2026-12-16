@@ -1333,7 +1333,7 @@ function webDeckMargin_(s, c) {
     var head = ['建議組合', '原價', '實付', '毛利率'];
     head.forEach(function (h0, j) { t.getCell(0, j).getText().setText(h0); });
     combos.forEach(function (k, i) {
-      [k.name, k.orig ? '$' + k.orig : '—', '$' + k.pay, k.margin].forEach(function (v, j) { t.getCell(i + 1, j).getText().setText(String(v)); });
+      [String(k.name).split(/[：:]/)[0], k.orig ? '$' + k.orig : '—', '$' + k.pay, k.margin].forEach(function (v, j) { t.getCell(i + 1, j).getText().setText(String(v)); });
     });
     for (var r = 0; r <= combos.length; r++) for (var j = 0; j < 4; j++) {
       var cell = t.getCell(r, j);
@@ -1342,8 +1342,6 @@ function webDeckMargin_(s, c) {
         .setForegroundColor(r === 0 ? '#888888' : (j === 3 ? '#1e7a46' : '#2b2522')).setBold(j === 3 && r > 0);
       if (j > 0) cell.getText().getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.END);
     }
-    t.getColumn(0).setWidth(DECK_W - 80 - 3 * 90);
-    for (var k = 1; k < 4; k++) t.getColumn(k).setWidth(90);
   }
   var wm = parseFloat(String(c.proposal.worstMargin).replace('%', '')) || 0, barW = 360, y = 250;
   webDeckText_(s, '最慘疊加', 40, y, 80, 20, 11, '#2b2522');
