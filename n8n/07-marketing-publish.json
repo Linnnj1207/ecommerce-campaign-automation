@@ -673,6 +673,29 @@
           "name": "Header Auth account"
         }
       }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-07-script",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "97faef77-7ba0-48e5-9ba6-0df8a4987b75",
+      "name": "即時檢查（網頁確認腳本）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        -376
+      ],
+      "webhookId": "048f3f31-d5bf-409f-95e8-0e7092aadea7",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      }
     }
   ],
   "connections": {
@@ -899,6 +922,17 @@
         [
           {
             "node": "LINE 通知重產失敗",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "即時檢查（網頁確認腳本）": {
+      "main": [
+        [
+          {
+            "node": "讀活動主檔",
             "type": "main",
             "index": 0
           }

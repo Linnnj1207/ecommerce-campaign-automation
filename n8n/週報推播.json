@@ -129,6 +129,29 @@
           "name": "Header Auth account"
         }
       }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-weekly",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "e84e786d-b468-4e13-a7ad-77cc662a4dd0",
+      "name": "遠端觸發（試算表 週報推播）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -256,
+        296
+      ],
+      "webhookId": "3506afd9-9700-4df4-851d-081bd8445b68",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      }
     }
   ],
   "connections": {
@@ -181,6 +204,17 @@
         [
           {
             "node": "LINE 提醒行銷審閱",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "遠端觸發（試算表 週報推播）": {
+      "main": [
+        [
+          {
+            "node": "產生週報（本機 Python）",
             "type": "main",
             "index": 0
           }

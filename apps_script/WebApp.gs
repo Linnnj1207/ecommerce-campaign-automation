@@ -665,7 +665,7 @@ var code = res.getResponseCode(), body = res.getContentText().slice(0, 500);
 if (code === 200) return { ok: true, message: '已用 LINE 送出給主管' };
 if (/ERR_NGROK|ngrok/i.test(body) && !/webhook/i.test(body)) return { ok: false, message: '五樓電腦沒開（ngrok 連不到，' + code + '）' };
 if (code === 401 || code === 403) return { ok: false, message: '金鑰不對（' + code + '），請檢查 N8N_KEY' };
-if (code === 404) return { ok: false, message: '五樓電腦有開，但 n8n 還沒有啟用「週報給主管」流程（404）' };
+if (code === 404) return { ok: false, message: '五樓電腦有開，但 n8n 還沒有啟用這個流程（' + job + '，404）' };
 return { ok: false, message: '五樓電腦連不到（' + code + '）' };
 }
 
@@ -872,7 +872,13 @@ function webSaveScript(id, rows, confirm, note) {
   } finally {
     lock.releaseLock();
   }
-  return webGetData(false, false);
+  var out = webGetData(false, false);
+  if (confirm) {
+    // 行銷確認腳本後立刻叫 n8n lumi 07 做一次檢查：重產短影音 → 同步 GitHub → LINE 通知設計（R24）；每 15 分鐘的例行檢查照舊
+    var r = webCallN8n_('lumi-07-script', { source: 'apps-script', proposal: id });
+    out.scriptNotice = { ok: r.ok, message: r.ok ? '已確認腳本，系統正在重做短影音，約 1 分鐘後會 LINE 通知設計檢查' : r.message };
+  }
+  return out;
 }
 
 /** 網頁儲存一則文案。需要碼的活動，除了搜尋標題、橫幅標語之外都要寫出碼（R22）。 */
