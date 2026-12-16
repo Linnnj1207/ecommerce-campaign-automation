@@ -1210,15 +1210,13 @@ function webSetMaterialStatus(id, status) {
 }
 
 /* ---------------- 提案簡報（企業回饋：主管審案習慣看簡報） ----------------
- * 行銷按「送審」時產生一份直式（9:16）Google 簡報，4 頁：封面、提案重點、毛利試算、時程與素材。
+ * 行銷按「送審」時產生一份橫式（16:9）Google 簡報，4 頁：封面、提案重點、毛利試算、時程與素材。
  * 只分享給主管帳號（檢視權限、不寄通知信）；簡報只供閱讀，要改就在 LINE 按「要修改／退回」。
- * 第一次使用要由專案擁有者在編輯器執行 lumiAuthorizeDeck() 授權（建立簡報、雲端硬碟），並在「服務」加 Slides、Drive。
+ * 第一次使用要由專案擁有者在編輯器執行 lumiAuthorizeDeck() 授權（建立簡報、雲端硬碟）。
  */
 var DECK_MANAGER_EMAIL = 'linnnj.pan@gmail.com';
 var DECK_FOLDER = 'lumi 提案簡報';
-var DECK_W = 405, DECK_H = 720; // 9:16（點）
-// 直式範本（雲端硬碟「lumi 提案簡報範本（直式 9:16，系統使用請勿刪除）」）
-var DECK_TEMPLATE_ID = '1h2jOJBSKIX7Y2VZciF9hhZ2UyDpaTEn7k5FyBEWCZD8';
+var DECK_W = 720, DECK_H = 405; // 16:9（點），Google 簡報預設尺寸
 
 /** 測試：只產生 D261203 的提案簡報並印出連結（不推 LINE） */
 function lumiTestDeck() {
@@ -1229,7 +1227,7 @@ function lumiTestDeck() {
 
 /** 第一次使用：在編輯器選這個函式按「執行」，依畫面完成授權（會建立並刪掉一份測試簡報） */
 function lumiAuthorizeDeck() {
-  var p = webDeckCreate_('lumi 授權測試（可刪）');
+  var p = SlidesApp.create('lumi 授權測試（可刪）');
   DriveApp.getFileById(p.getId()).setTrashed(true);
   return '授權完成';
 }
@@ -1239,14 +1237,14 @@ function webMakeDeck_(id) {
   var c = (d.campaigns || []).filter(function (x) { return x.id === id; })[0];
   if (!c) throw new Error('找不到 ' + id);
   var ver = c.review.version || 'v1';
-  var p = webDeckCreate_(id + ' ' + c.name + '｜提案簡報 ' + ver);
+  var p = SlidesApp.create(id + ' ' + c.name + '｜提案簡報 ' + ver);
   var s = p.getSlides();
-  for (var i = s.length - 1; i >= 0; i--) s[i].remove();
   var today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
   webDeckCover_(p.appendSlide(SlidesApp.PredefinedLayout.BLANK), c, ver, today);
   webDeckWhy_(p.appendSlide(SlidesApp.PredefinedLayout.BLANK), c);
   webDeckMargin_(p.appendSlide(SlidesApp.PredefinedLayout.BLANK), c);
   webDeckPlan_(p.appendSlide(SlidesApp.PredefinedLayout.BLANK), c, d.campaigns || []);
+  for (var i = s.length - 1; i >= 0; i--) s[i].remove(); // 刪掉新簡報自帶的標題頁
   p.saveAndClose();
   var file = DriveApp.getFileById(p.getId());
   var folders = DriveApp.getFoldersByName(DECK_FOLDER);
@@ -1255,12 +1253,6 @@ function webMakeDeck_(id) {
   webDeckShare_(p.getId(), DECK_MANAGER_EMAIL);
   // LINE 內建瀏覽器多半沒登入 Google → 用外部瀏覽器開（主管帳號才看得到）
   return 'https://docs.google.com/presentation/d/' + p.getId() + '/present?openExternalBrowser=1';
-}
-
-/** 建一份直式簡報：複製直式範本（SlidesApp／Slides API 都不能設頁面尺寸），內容由程式整份重畫 */
-function webDeckCreate_(title) {
-  var copy = DriveApp.getFileById(DECK_TEMPLATE_ID).makeCopy(title);
-  return SlidesApp.openById(copy.getId());
 }
 
 /** 只給主管檢視權限，不寄通知信 */
@@ -1290,10 +1282,10 @@ function webDeckBox_(slide, x, y, w, h, fill, line) {
   return r;
 }
 function webDeckFoot_(slide, left, page) {
-  webDeckText_(slide, left, 24, DECK_H - 34, 280, 20, 8, '#9a918a');
-  webDeckText_(slide, page + ' / 4', DECK_W - 74, DECK_H - 34, 50, 20, 8, '#9a918a', false, SlidesApp.ParagraphAlignment.END);
+  webDeckText_(slide, left, 40, DECK_H - 30, 420, 20, 8, '#9a918a');
+  webDeckText_(slide, page + ' / 4', DECK_W - 100, DECK_H - 30, 60, 20, 8, '#9a918a', false, SlidesApp.ParagraphAlignment.END);
 }
-function webDeckTitle_(slide, str) { webDeckText_(slide, str, 24, 34, DECK_W - 48, 70, 20, '#8e5a6b', true); }
+function webDeckTitle_(slide, str) { webDeckText_(slide, str, 40, 24, DECK_W - 80, 40, 20, '#8e5a6b', true); }
 function webDeckLight_(c) {
   var l = c.proposal.light || '', m = c.proposal.worstMargin || '';
   return { text: '最慘毛利 ' + m + (l ? '｜' + l : ''),
@@ -1303,85 +1295,98 @@ function webDeckLight_(c) {
 
 function webDeckCover_(s, c, ver, today) {
   s.getBackground().setSolidFill('#0B132B');
-  webDeckText_(s, '12 月活動提案｜' + c.id + '｜送審 ' + ver, 24, 70, DECK_W - 48, 24, 10, '#FFD700');
-  webDeckText_(s, c.name, 24, 100, DECK_W - 48, 110, 30, '#ffffff', true);
-  webDeckText_(s, c.offer, 24, 220, DECK_W - 48, 70, 15, '#ffffff');
-  var chips = ['📅 ' + c.period, '👥 ' + (c.audience || '全會員'), '📣 ' + String(c.platforms || '').replace(/[、;；]/g, '・')];
-  var y = 310;
+  webDeckText_(s, '12 月活動提案｜' + c.id + '｜送審 ' + ver, 48, 60, DECK_W - 96, 22, 11, '#FFD700');
+  webDeckText_(s, c.name, 48, 88, DECK_W - 96, 56, 32, '#ffffff', true);
+  webDeckText_(s, c.offer, 48, 150, DECK_W - 96, 34, 17, '#ffffff');
+  var chips = [c.period, c.audience || '全會員', String(c.platforms || '').replace(/[、;；]/g, '・')], x = 48;
   chips.forEach(function (t) {
-    webDeckBox_(s, 24, y, DECK_W - 48, 38, '#1c2541', '#5b6386');
-    webDeckText_(s, t, 36, y + 8, DECK_W - 72, 26, 12, '#ffffff'); y += 48;
+    var w = Math.min(240, 30 + String(t).length * 13);
+    webDeckBox_(s, x, 214, w, 30, '#1c2541', '#5b6386');
+    webDeckText_(s, t, x + 10, 220, w - 16, 22, 12, '#ffffff'); x += w + 10;
   });
-  var L = webDeckLight_(c);
-  webDeckBox_(s, 24, y, DECK_W - 48, 40, L.fill, L.color);
-  webDeckText_(s, L.text, 36, y + 9, DECK_W - 72, 26, 13, L.color, true);
-  webDeckText_(s, 'lumi 提案系統自動產生', 24, DECK_H - 34, 200, 20, 8, '#9aa3b8');
-  webDeckText_(s, today, DECK_W - 124, DECK_H - 34, 100, 20, 8, '#9aa3b8', false, SlidesApp.ParagraphAlignment.END);
+  var L = webDeckLight_(c), lw = 30 + L.text.length * 13;
+  webDeckBox_(s, 48, 256, lw, 32, L.fill, L.color);
+  webDeckText_(s, L.text, 58, 263, lw - 16, 22, 13, L.color, true);
+  webDeckText_(s, 'lumi 提案系統自動產生', 48, DECK_H - 30, 240, 20, 8, '#9aa3b8');
+  webDeckText_(s, today + ' 送審', DECK_W - 188, DECK_H - 30, 140, 20, 8, '#9aa3b8', false, SlidesApp.ParagraphAlignment.END);
 }
 
 function webDeckWhy_(s, c) {
   webDeckTitle_(s, '為什麼做這檔');
   var parts = String(c.proposal.basis || '').split(/。/).map(function (x) { return x.trim(); }).filter(String).slice(0, 3);
   if (!parts.length) parts = ['（提案未填發想依據）'];
-  var y = 96;
-  parts.forEach(function (t) {
-    var h = Math.min(130, 36 + Math.ceil(t.length / 24) * 18);
-    webDeckBox_(s, 24, y, DECK_W - 48, h, '#faf8f6');
-    webDeckText_(s, t + '。', 36, y + 10, DECK_W - 72, h - 14, 12, '#2b2522'); y += h + 10;
-  });
+  webDeckText_(s, parts.map(function (x) { return '•  ' + x + '。'; }).join('\n'), 40, 74, DECK_W - 80, 170, 13, '#2b2522');
   var kv = [['主標', c.proposal.title], ['副標', c.proposal.subtitle], ['門檻', c.proposal.threshold]].filter(function (x) { return x[1]; });
-  y += 6;
+  var y = 262;
   kv.forEach(function (x) {
-    webDeckText_(s, x[0], 24, y, 50, 22, 11, '#888888');
-    webDeckText_(s, x[1], 74, y, DECK_W - 98, 36, 11, '#2b2522'); y += 30;
+    webDeckText_(s, x[0], 40, y, 70, 22, 12, '#888888');
+    webDeckText_(s, x[1], 120, y, DECK_W - 160, 22, 12, '#2b2522'); y += 26;
   });
   webDeckFoot_(s, '資料：提案 AI 草稿、10/1–11/27 訂單', 2);
 }
 
 function webDeckMargin_(s, c) {
-  var L = webDeckLight_(c);
-  webDeckTitle_(s, '毛利試算\n最慘疊加 ' + (c.proposal.worstMargin || '—'));
-  var y = 110;
-  (c.proposal.combos || []).forEach(function (k) {
-    webDeckText_(s, k.name, 24, y, DECK_W - 110, 40, 11, '#2b2522', true);
-    webDeckText_(s, k.margin, DECK_W - 90, y, 66, 22, 14, '#1e7a46', true, SlidesApp.ParagraphAlignment.END);
-    webDeckText_(s, (k.orig ? '原價 $' + k.orig + ' → ' : '') + '實付 $' + k.pay, 24, y + 38, DECK_W - 48, 20, 10, '#777777');
-    var ln = s.insertLine(SlidesApp.LineCategory.STRAIGHT, 24, y + 64, DECK_W - 24, y + 64);
-    ln.getLineFill().setSolidFill('#eeeeee'); y += 74;
-  });
-  var wm = parseFloat(String(c.proposal.worstMargin).replace('%', '')) || 0, full = DECK_W - 48;
-  y += 8;
-  webDeckText_(s, '最慘疊加毛利 ' + (c.proposal.worstMargin || '—'), 24, y, full, 20, 11, L.color, true); y += 24;
-  webDeckBox_(s, 24, y, Math.max(6, full * Math.min(wm, 100) / 100), 14, L.color); y += 26;
-  webDeckText_(s, '黃燈門檻 30%', 24, y, full, 20, 11, '#a07800'); y += 24;
-  webDeckBox_(s, 24, y, full * 0.3, 14, '#c9a227'); y += 26;
-  if (c.proposal.worstCase) webDeckText_(s, '最慘情境：' + c.proposal.worstCase, 24, y, full, 60, 10, '#8a817a');
+  var L = webDeckLight_(c), combos = c.proposal.combos || [];
+  webDeckTitle_(s, '毛利試算：最慘疊加 ' + (c.proposal.worstMargin || '—'));
+  if (combos.length) {
+    var t = s.insertTable(combos.length + 1, 4, 40, 70, DECK_W - 80, 30 * (combos.length + 1));
+    var head = ['建議組合', '原價', '實付', '毛利率'];
+    head.forEach(function (h0, j) { t.getCell(0, j).getText().setText(h0); });
+    combos.forEach(function (k, i) {
+      [k.name, k.orig ? '$' + k.orig : '—', '$' + k.pay, k.margin].forEach(function (v, j) { t.getCell(i + 1, j).getText().setText(String(v)); });
+    });
+    for (var r = 0; r <= combos.length; r++) for (var j = 0; j < 4; j++) {
+      var cell = t.getCell(r, j);
+      cell.getFill().setSolidFill(r === 0 ? '#f3efeb' : '#ffffff');
+      cell.getText().getTextStyle().setFontFamily(DECK_FONT).setFontSize(r === 0 ? 10 : 11)
+        .setForegroundColor(r === 0 ? '#888888' : (j === 3 ? '#1e7a46' : '#2b2522')).setBold(j === 3 && r > 0);
+      if (j > 0) cell.getText().getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment.END);
+    }
+    t.getColumn(0).setWidth(DECK_W - 80 - 3 * 90);
+    for (var k = 1; k < 4; k++) t.getColumn(k).setWidth(90);
+  }
+  var wm = parseFloat(String(c.proposal.worstMargin).replace('%', '')) || 0, barW = 360, y = 250;
+  webDeckText_(s, '最慘疊加', 40, y, 80, 20, 11, '#2b2522');
+  webDeckBox_(s, 130, y + 4, Math.max(6, barW * Math.min(wm, 100) / 100), 12, L.color);
+  webDeckText_(s, c.proposal.worstMargin || '—', 140 + barW * Math.min(wm, 100) / 100, y, 80, 20, 11, L.color, true);
+  y += 26;
+  webDeckText_(s, '黃燈門檻', 40, y, 80, 20, 11, '#2b2522');
+  webDeckBox_(s, 130, y + 4, barW * 0.3, 12, '#c9a227');
+  webDeckText_(s, '30%', 140 + barW * 0.3, y, 60, 20, 11, '#a07800');
+  if (c.proposal.worstCase) webDeckText_(s, '最慘情境：' + c.proposal.worstCase, 40, y + 30, DECK_W - 80, 36, 10, '#8a817a');
   webDeckFoot_(s, '逐字稿 5:06 最慘毛利｜2:57 疊加', 3);
 }
 
 function webDeckPlan_(s, c, all) {
-  var month = c.startMonth;
-  var list = all.filter(function (x) { return x.startMonth === month && x.period; })
-    .sort(function (a, b) { return String(a.period).localeCompare(String(b.period), 'zh-Hant', { numeric: true }); });
+  var month = c.startMonth, mm = Number(String(month).slice(5)) || 12;
+  var list = all.filter(function (x) { return x.startMonth === month && x.period; });
   var overlap = list.some(function (x) { return x.id !== c.id && x.review.status === '審核通過' && webDeckOverlap_(x, c); });
-  webDeckTitle_(s, overlap ? month.slice(5) + ' 月時程：有活動重疊' : Number(month.slice(5)) + ' 月時程');
-  var y = 100;
-  list.slice(0, 6).forEach(function (x) {
-    var me = x.id === c.id;
-    webDeckBox_(s, 24, y, DECK_W - 48, 36, me ? '#0B132B' : '#ece7e3');
-    webDeckText_(s, (me ? '本案　' : '') + x.name + '　' + x.period + (me ? '' : '｜' + x.review.status), 36, y + 9, DECK_W - 72, 24, 11, me ? '#ffffff' : '#5b524c', me);
-    y += 44;
+  webDeckTitle_(s, mm + ' 月時程' + (overlap ? '：與已核准活動重疊' : '：不重疊'));
+  // 時間軸：1 日～月底
+  var x0 = 40, x1 = DECK_W - 40, days = 31, y = 84;
+  var line = s.insertLine(SlidesApp.LineCategory.STRAIGHT, x0, y, x1, y); line.getLineFill().setSolidFill('#cccccc');
+  [[1, mm + '/1'], [15, mm + '/15'], [31, mm + '/31']].forEach(function (d0) {
+    webDeckText_(s, d0[1], x0 + (x1 - x0) * (d0[0] - 1) / (days - 1) - 10, y - 18, 50, 16, 8, '#999999');
   });
-  y += 10;
+  var day = function (t) { var m = String(t).match(/\/(\d+)/); return m ? Number(m[1]) : 1; };
+  list.sort(function (a, b) { return day(a.period.split('–')[0]) - day(b.period.split('–')[0]); });
+  var lanes = [];
+  list.slice(0, 8).forEach(function (x) {
+    var p = x.period.split('–'), a = day(p[0]), b = day(p[1] || p[0]);
+    var lane = 0; while (lanes[lane] !== undefined && lanes[lane] >= a) lane++;
+    lanes[lane] = b;
+    var bx = x0 + (x1 - x0) * (a - 1) / (days - 1), bw = Math.max(60, (x1 - x0) * (b - a + 1) / (days - 1));
+    if (bx + bw > x1) bw = x1 - bx;
+    var me = x.id === c.id, by = y + 10 + lane * 28;
+    webDeckBox_(s, bx, by, bw, 22, me ? '#0B132B' : '#b9b0aa');
+    webDeckText_(s, (me ? '本案 ' : '') + x.name + ' ' + x.period, bx + 4, by + 3, Math.max(bw - 6, 60), 18, 9, '#ffffff', me);
+  });
+  var y2 = y + 20 + Math.max(lanes.length, 1) * 28 + 8;
   var media = ['方圖', '直圖'].concat(/短影音/.test(String(c.platforms || '')) ? ['短影音'] : []).join('、');
-  webDeckBox_(s, 24, y, DECK_W - 48, 56, '#faf8f6');
-  webDeckText_(s, '素材：' + media + '\n核准後系統自動產出', 36, y + 9, DECK_W - 72, 44, 11, '#2b2522'); y += 66;
-  if (c.proposal.color) {
-    var col = String(c.proposal.color).split(/；|;/)[0];
-    webDeckBox_(s, 24, y, DECK_W - 48, 56, '#faf8f6');
-    webDeckText_(s, '主視覺：' + col, 36, y + 9, DECK_W - 72, 44, 11, '#2b2522'); y += 66;
-  }
-  webDeckText_(s, '看完請回 LINE 按：核准／要修改／退回', 24, y + 6, DECK_W - 48, 24, 11, '#8a817a');
+  var col = String(c.proposal.color || '').split(/；|;/)[0];
+  webDeckBox_(s, 40, y2, DECK_W - 80, col ? 54 : 32, '#faf8f6');
+  webDeckText_(s, '素材：' + media + '（核准後系統自動產出）' + (col ? '\n主視覺：' + col : ''), 52, y2 + 8, DECK_W - 104, 44, 11, '#2b2522');
+  webDeckText_(s, '看完請回 LINE 按：核准／要修改／退回', 40, y2 + (col ? 62 : 40), DECK_W - 80, 20, 11, '#8a817a');
   webDeckFoot_(s, '逐字稿 2:22 審核｜3:12 未核准不產素材', 4);
 }
 
