@@ -1333,7 +1333,7 @@ function webDeckMargin_(s, c) {
     var head = ['建議組合', '原價', '實付', '毛利率'];
     head.forEach(function (h0, j) { t.getCell(0, j).getText().setText(h0); });
     combos.forEach(function (k, i) {
-      [String(k.name).split(/[：:]/)[0], k.orig ? '$' + k.orig : '—', '$' + k.pay, k.margin].forEach(function (v, j) { t.getCell(i + 1, j).getText().setText(String(v)); });
+      [String(k.name).split(/[：:]/)[0], k.orig ? webDeckMoney_(k.orig) : '—', webDeckMoney_(k.pay), k.margin].forEach(function (v, j) { t.getCell(i + 1, j).getText().setText(String(v)); });
     });
     for (var r = 0; r <= combos.length; r++) for (var j = 0; j < 4; j++) {
       var cell = t.getCell(r, j);
@@ -1360,32 +1360,35 @@ function webDeckPlan_(s, c, all) {
   var list = all.filter(function (x) { return x.startMonth === month && x.period; });
   var overlap = list.some(function (x) { return x.id !== c.id && x.review.status === '審核通過' && webDeckOverlap_(x, c); });
   webDeckTitle_(s, mm + ' 月時程' + (overlap ? '：與已核准活動重疊' : '：不重疊'));
-  // 時間軸：1 日～月底
-  var x0 = 40, x1 = DECK_W - 40, days = 31, y = 84;
-  var line = s.insertLine(SlidesApp.LineCategory.STRAIGHT, x0, y, x1, y); line.getLineFill().setSolidFill('#cccccc');
+  // 一檔一列：左邊名稱與期間，右邊 1 日～月底的時間軸色條
+  var lx = 40, tx0 = 300, tx1 = DECK_W - 40, days = 31, y = 76;
   [[1, mm + '/1'], [15, mm + '/15'], [31, mm + '/31']].forEach(function (d0) {
-    webDeckText_(s, d0[1], x0 + (x1 - x0) * (d0[0] - 1) / (days - 1) - 10, y - 18, 50, 16, 8, '#999999');
+    webDeckText_(s, d0[1], tx0 + (tx1 - tx0) * (d0[0] - 1) / (days - 1) - 12, y - 4, 50, 14, 8, '#999999');
   });
   var day = function (t) { var m = String(t).match(/\/(\d+)/); return m ? Number(m[1]) : 1; };
   list.sort(function (a, b) { return day(a.period.split('–')[0]) - day(b.period.split('–')[0]); });
-  var lanes = [];
-  list.slice(0, 8).forEach(function (x) {
-    var p = x.period.split('–'), a = day(p[0]), b = day(p[1] || p[0]);
-    var lane = 0; while (lanes[lane] !== undefined && lanes[lane] >= a) lane++;
-    lanes[lane] = b;
-    var bx = x0 + (x1 - x0) * (a - 1) / (days - 1), bw = Math.max(60, (x1 - x0) * (b - a + 1) / (days - 1));
-    if (bx + bw > x1) bw = x1 - bx;
-    var me = x.id === c.id, by = y + 10 + lane * 28;
-    webDeckBox_(s, bx, by, bw, 22, me ? '#0B132B' : '#b9b0aa');
-    webDeckText_(s, (me ? '本案 ' : '') + x.name + ' ' + x.period, bx + 4, by + 3, Math.max(bw - 6, 60), 18, 9, '#ffffff', me);
+  var rows = list.slice(0, 7);
+  rows.forEach(function (x, k) {
+    var p = x.period.split('–'), a = day(p[0]), b = day(p[1] || p[0]), me = x.id === c.id, ry = y + 14 + k * 24;
+    if (me) webDeckBox_(s, lx - 6, ry - 2, tx1 - lx + 12, 22, '#eef0f6');
+    webDeckText_(s, (me ? '▶ 本案　' : '') + x.name + '　' + x.period + (me ? '' : '｜' + x.review.status),
+      lx, ry + 1, tx0 - lx - 12, 18, 9.5, me ? '#0B132B' : '#5b524c', me);
+    var bx = tx0 + (tx1 - tx0) * (a - 1) / (days - 1), bw = Math.max(8, (tx1 - tx0) * (b - a + 1) / (days - 1));
+    if (bx + bw > tx1) bw = tx1 - bx;
+    webDeckBox_(s, bx, ry + 4, bw, 12, me ? '#0B132B' : '#b9b0aa');
   });
-  var y2 = y + 20 + Math.max(lanes.length, 1) * 28 + 8;
+  var y2 = y + 22 + rows.length * 24 + 6;
   var media = ['方圖', '直圖'].concat(/短影音/.test(String(c.platforms || '')) ? ['短影音'] : []).join('、');
   var col = String(c.proposal.color || '').split(/；|;/)[0];
   webDeckBox_(s, 40, y2, DECK_W - 80, col ? 54 : 32, '#faf8f6');
   webDeckText_(s, '素材：' + media + '（核准後系統自動產出）' + (col ? '\n主視覺：' + col : ''), 52, y2 + 8, DECK_W - 104, 44, 11, '#2b2522');
   webDeckText_(s, '看完請回 LINE 按：核准／要修改／退回', 40, y2 + (col ? 62 : 40), DECK_W - 80, 20, 11, '#8a817a');
   webDeckFoot_(s, '逐字稿 2:22 審核｜3:12 未核准不產素材', 4);
+}
+
+function webDeckMoney_(v) {
+  var n = Number(String(v).replace(/[^\d.]/g, ''));
+  return isNaN(n) || String(v) === '' ? String(v) : '$' + n.toLocaleString('en-US');
 }
 
 function webDeckOverlap_(a, b) {
