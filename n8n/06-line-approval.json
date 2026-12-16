@@ -43,7 +43,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// 把 LINE webhook 事件或手動送審，整理成一筆一筆的工作\nconst cfg = $('設定').first().json.cfg;\nconst out = [];\nfor (const item of $input.all()) {\n  const body = item.json.body;\n  if (!body || !Array.isArray(body.events)) { out.push({ json: { kind: 'sendReview' } }); continue; }\n  for (const ev of body.events) {\n    const src = ev.source || {};\n    const who = src.userId || '';\n    if (ev.type === 'postback') {\n      const q = Object.fromEntries(String(ev.postback.data).split('&').map(kv => kv.split('=').map(s => decodeURIComponent(s.replace(/\\+/g, ' ')))));\n      // 【lumi 07】行銷的發佈按鈕（a=pubnow / a=pubat）不走主管核准，轉給 lumi 07 處理\n      if (String(q.a || '').startsWith('pub')) {\n        out.push({ json: { kind: 'publish', action: q.a, proposal: q.p, datetime: (ev.postback.params || {}).datetime || '', userId: who, replyToken: ev.replyToken } });\n        continue;\n      }\n      if (cfg.approvers.length && !cfg.approvers.includes(who)) {\n        out.push({ json: { kind: 'reply', url: 'https://api.line.me/v2/bot/message/reply',\n          body: { replyToken: ev.replyToken, messages: [{ type: 'text', text: '你沒有審核權限喔。' }] } } });\n        continue;\n      }\n      out.push({ json: { kind: 'postback', action: q.a, proposal: q.p, version: q.v || '', userId: who, replyToken: ev.replyToken } });\n    } else if (ev.type === 'follow' || (ev.type === 'message' && ev.message.type === 'text' && /^(id|我的id|userid)$/i.test(ev.message.text.trim()))) {\n      let t = `你的 LINE userId：\\n${who}\\n請把它傳給 Stella 設定審核流程。`;\n      if (src.groupId) t += `\\n這個群組的 groupId：\\n${src.groupId}`;\n      out.push({ json: { kind: 'reply', url: 'https://api.line.me/v2/bot/message/reply',\n        body: { replyToken: ev.replyToken, messages: [{ type: 'text', text: t }] } } });\n    }\n  }\n}\nreturn out;\n"
+        "jsCode": "// 把 LINE webhook 事件或手動送審，整理成一筆一筆的工作\nconst cfg = $('設定').first().json.cfg;\nconst out = [];\nfor (const item of $input.all()) {\n  const body = item.json.body;\n  if (!body || !Array.isArray(body.events)) { out.push({ json: { kind: 'sendReview', proposal: String((body && body.proposal) || '') } }); continue; }\n  for (const ev of body.events) {\n    const src = ev.source || {};\n    const who = src.userId || '';\n    if (ev.type === 'postback') {\n      const q = Object.fromEntries(String(ev.postback.data).split('&').map(kv => kv.split('=').map(s => decodeURIComponent(s.replace(/\\+/g, ' ')))));\n      // 【lumi 07】行銷的發佈按鈕（a=pubnow / a=pubat）不走主管核准，轉給 lumi 07 處理\n      if (String(q.a || '').startsWith('pub')) {\n        out.push({ json: { kind: 'publish', action: q.a, proposal: q.p, datetime: (ev.postback.params || {}).datetime || '', userId: who, replyToken: ev.replyToken } });\n        continue;\n      }\n      if (cfg.approvers.length && !cfg.approvers.includes(who)) {\n        out.push({ json: { kind: 'reply', url: 'https://api.line.me/v2/bot/message/reply',\n          body: { replyToken: ev.replyToken, messages: [{ type: 'text', text: '你沒有審核權限喔。' }] } } });\n        continue;\n      }\n      out.push({ json: { kind: 'postback', action: q.a, proposal: q.p, version: q.v || '', userId: who, replyToken: ev.replyToken } });\n    } else if (ev.type === 'follow' || (ev.type === 'message' && ev.message.type === 'text' && /^(id|我的id|userid)$/i.test(ev.message.text.trim()))) {\n      let t = `你的 LINE userId：\\n${who}\\n請把它傳給 Stella 設定審核流程。`;\n      if (src.groupId) t += `\\n這個群組的 groupId：\\n${src.groupId}`;\n      out.push({ json: { kind: 'reply', url: 'https://api.line.me/v2/bot/message/reply',\n        body: { replyToken: ev.replyToken, messages: [{ type: 'text', text: t }] } } });\n    }\n  }\n}\nreturn out;\n"
       },
       "id": "010d9559-3dcb-41eb-8cf6-c9a4719b91cd",
       "name": "拆解事件",
@@ -300,7 +300,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// 把「待審」的活動做成有按鈕的卡片，推給 Allen\nconst cfg = $('設定').first().json.cfg;\nconst rows = $json.values || [];\nconst h = rows.findIndex(r => (r || []).some(c => String(c).trim() === '活動編號'));\nconst head = (rows[h] || []).map(x => String(x).trim());\nconst col = n => head.indexOf(n);\nconst out = [];\nrows.forEach((row, i) => {\n  if (h < 0 || i <= h || !row) return;\n  const get = n => col(n) >= 0 ? String(row[col(n)] ?? '').trim() : '';\n  if (get('審核狀態') !== '待審' || !get('活動編號')) return;\n  const p = get('活動編號'), v = get('送審版本');\n  const dates = [row[2], row[3]].filter(Boolean).join(' ~ ');\n  const lines = [dates && `日期：${dates}`, get('對象') && `對象：${get('對象')}`, get('優惠內容') && `優惠：${get('優惠內容')}`,\n    get('投放平台') && `平台：${get('投放平台')}`, row[7] && `最慘毛利：${row[7]}`]\n    .filter(Boolean).map(text => ({ type: 'text', text, wrap: true, size: 'sm' }));\n  const btn = (label, a, style) => ({ type: 'button', style, height: 'sm',\n    action: { type: 'postback', label, data: `a=${a}&p=${encodeURIComponent(p)}&v=${encodeURIComponent(v)}`, displayText: `${label} ${p} ${v}` } });\n  const link = `${cfg.webUrl}?id=${encodeURIComponent(p)}&role=manager`;\n  out.push({ json: { url: 'https://api.line.me/v2/bot/message/push', body: { to: cfg.allen, messages: [{\n    type: 'flex', altText: `待審提案 ${p} ${v}：${get('活動名稱')}`,\n    contents: { type: 'bubble',\n      body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [\n        { type: 'text', text: `待審 ${p} ${v}`, size: 'xs', color: '#888888' },\n        { type: 'text', text: get('活動名稱') || p, weight: 'bold', size: 'lg', wrap: true },\n        ...lines,\n        { type: 'button', style: 'link', height: 'sm', action: { type: 'uri', label: '打開活動網頁', uri: link } },\n      ] },\n      footer: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [\n        btn('核准', 'approve', 'primary'), btn('要修改', 'revise', 'secondary'), btn('退回', 'reject', 'secondary') ] } } }] } } });\n});\nif (!out.length) return [{ json: { skip: true } }];\nreturn out;\n"
+        "jsCode": "// 把「待審」的活動做成有按鈕的卡片，推給 Allen\nconst cfg = $('設定').first().json.cfg;\nconst rows = $json.values || [];\nconst h = rows.findIndex(r => (r || []).some(c => String(c).trim() === '活動編號'));\nconst head = (rows[h] || []).map(x => String(x).trim());\nconst col = n => head.indexOf(n);\nconst out = [];\nrows.forEach((row, i) => {\n  if (h < 0 || i <= h || !row) return;\n  const get = n => col(n) >= 0 ? String(row[col(n)] ?? '').trim() : '';\n  if (get('審核狀態') !== '待審' || !get('活動編號')) return;\n  // 網頁送審自動推 LINE 時，只推剛送審的那一檔（試算表選單／手動執行時推全部待審）\n  const only = String(($('拆解事件').first().json || {}).proposal || '');\n  if (only && get('活動編號') !== only) return;\n  const p = get('活動編號'), v = get('送審版本');\n  const dates = [row[2], row[3]].filter(Boolean).join(' ~ ');\n  const lines = [dates && `日期：${dates}`, get('對象') && `對象：${get('對象')}`, get('優惠內容') && `優惠：${get('優惠內容')}`,\n    get('投放平台') && `平台：${get('投放平台')}`, row[7] && `最慘毛利：${row[7]}`]\n    .filter(Boolean).map(text => ({ type: 'text', text, wrap: true, size: 'sm' }));\n  const btn = (label, a, style) => ({ type: 'button', style, height: 'sm',\n    action: { type: 'postback', label, data: `a=${a}&p=${encodeURIComponent(p)}&v=${encodeURIComponent(v)}`, displayText: `${label} ${p} ${v}` } });\n  const link = `${cfg.webUrl}?id=${encodeURIComponent(p)}&role=manager`;\n  out.push({ json: { url: 'https://api.line.me/v2/bot/message/push', body: { to: cfg.allen, messages: [{\n    type: 'flex', altText: `待審提案 ${p} ${v}：${get('活動名稱')}`,\n    contents: { type: 'bubble',\n      body: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [\n        { type: 'text', text: `待審 ${p} ${v}`, size: 'xs', color: '#888888' },\n        { type: 'text', text: get('活動名稱') || p, weight: 'bold', size: 'lg', wrap: true },\n        ...lines,\n        { type: 'button', style: 'link', height: 'sm', action: { type: 'uri', label: '打開活動網頁', uri: link } },\n      ] },\n      footer: { type: 'box', layout: 'vertical', spacing: 'sm', contents: [\n        btn('核准', 'approve', 'primary'), btn('要修改', 'revise', 'secondary'), btn('退回', 'reject', 'secondary') ] } } }] } } });\n});\nif (!out.length) return [{ json: { skip: true } }];\nreturn out;\n"
       },
       "id": "4b5c89f8-2379-4a4e-8d8d-4d8fe281d575",
       "name": "做成審核卡片",
@@ -756,6 +756,29 @@
         }
       },
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-06",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "d8e9bb96-1fc3-42b3-a5e6-a71eb19ae943",
+      "name": "遠端送審（試算表 lumi 06）",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        544
+      ],
+      "webhookId": "aea99768-41e6-4fc3-b5fb-0d8396ef073e",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      }
     }
   ],
   "connections": {
@@ -1079,6 +1102,17 @@
           }
         ],
         []
+      ]
+    },
+    "遠端送審（試算表 lumi 06）": {
+      "main": [
+        [
+          {
+            "node": "設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

@@ -46,11 +46,13 @@
 | 流程 | Webhook 路徑 |
 |---|---|
 | lumi 00–05 | `/webhook/lumi-00` … `/webhook/lumi-05` |
-| lumi 06 送出待審提案 | `/webhook/lumi-06`（需組員自行在 06 加節點，見下方） |
+| lumi 06 送出待審提案 | `/webhook/lumi-06`（網頁按「送審」自動呼叫，只推該檔；試算表選單推全部待審） |
 | 週報推播／碼成效月報 | `/webhook/lumi-weekly`、`/webhook/lumi-coupon` |
 | 週報給主管 | `/webhook/lumi-weekly-manager` |
 | 設計素材下載與換圖 | `/webhook/lumi-design-image` |
 | lumi 07 發佈按鈕（由 06 轉入） | `/webhook/lumi-publish` |
+| lumi 07 即時檢查腳本 | `/webhook/lumi-07-script`（網頁「確認腳本／儲存並確認」自動呼叫；每 15 分鐘例行檢查照舊） |
+| 週報推播（寄信） | `/webhook/lumi-weekly`（試算表選單「週報推播（寄信給主管）」） |
 
 ## 行銷確認發佈與 YouTube 上架（lumi 07、youtube-upload）
 
