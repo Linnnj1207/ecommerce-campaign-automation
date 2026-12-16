@@ -1212,11 +1212,20 @@ function webSetMaterialStatus(id, status) {
 /* ---------------- 提案簡報（企業回饋：主管審案習慣看簡報） ----------------
  * 行銷按「送審」時產生一份直式（9:16）Google 簡報，4 頁：封面、提案重點、毛利試算、時程與素材。
  * 只分享給主管帳號（檢視權限、不寄通知信）；簡報只供閱讀，要改就在 LINE 按「要修改／退回」。
- * 第一次使用要由專案擁有者在編輯器執行 lumiAuthorizeDeck() 授權（建立簡報、雲端硬碟）。
+ * 第一次使用要由專案擁有者在編輯器執行 lumiAuthorizeDeck() 授權（建立簡報、雲端硬碟），並在「服務」加 Slides、Drive。
  */
 var DECK_MANAGER_EMAIL = 'linnnj.pan@gmail.com';
 var DECK_FOLDER = 'lumi 提案簡報';
 var DECK_W = 405, DECK_H = 720; // 9:16（點）
+// 直式範本（雲端硬碟「lumi 提案簡報範本（直式 9:16，系統使用請勿刪除）」）
+var DECK_TEMPLATE_ID = '1h2jOJBSKIX7Y2VZciF9hhZ2UyDpaTEn7k5FyBEWCZD8';
+
+/** 測試：只產生 D261203 的提案簡報並印出連結（不推 LINE） */
+function lumiTestDeck() {
+  var u = webMakeDeck_('D261203');
+  Logger.log(u);
+  return u;
+}
 
 /** 第一次使用：在編輯器選這個函式按「執行」，依畫面完成授權（會建立並刪掉一份測試簡報） */
 function lumiAuthorizeDeck() {
@@ -1248,16 +1257,10 @@ function webMakeDeck_(id) {
   return 'https://docs.google.com/presentation/d/' + p.getId() + '/present?openExternalBrowser=1';
 }
 
-/** 建一份直式簡報（SlidesApp 不能設尺寸，改用 Slides API） */
+/** 建一份直式簡報：複製直式範本（SlidesApp／Slides API 都不能設頁面尺寸），內容由程式整份重畫 */
 function webDeckCreate_(title) {
-  var res = UrlFetchApp.fetch('https://slides.googleapis.com/v1/presentations', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
-    payload: JSON.stringify({ title: title, pageSize: {
-      width: { magnitude: DECK_W, unit: 'PT' }, height: { magnitude: DECK_H, unit: 'PT' } } })
-  });
-  if (res.getResponseCode() !== 200) throw new Error('建立簡報失敗（' + res.getResponseCode() + '）：' + res.getContentText().slice(0, 200));
-  return SlidesApp.openById(JSON.parse(res.getContentText()).presentationId);
+  var copy = DriveApp.getFileById(DECK_TEMPLATE_ID).makeCopy(title);
+  return SlidesApp.openById(copy.getId());
 }
 
 /** 只給主管檢視權限，不寄通知信 */
