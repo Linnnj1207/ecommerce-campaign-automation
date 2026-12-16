@@ -1568,7 +1568,8 @@ m.style.color=warn?'var(--warn)':'';
 m.textContent=warn+(warn?' ':'')+'送出後會推給主管在 LINE 審核'+(st==='退回'?'。如果改了優惠內容，毛利要先重算':'');
 return; }
   b.disabled=true; b.textContent='送出中…';
-  google.script.run.withSuccessHandler(function(d){ render(d); var i=d.campaigns.map(function(x){return x.id}).indexOf(id); if(i>=0) toggle(i); })
+  google.script.run.withSuccessHandler(function(d){ render(d); var i=d.campaigns.map(function(x){return x.id}).indexOf(id); if(i>=0) toggle(i);
+      var ln=d.lineNotice; if(ln) alert(ln.ok?'✅ 已送審，'+ln.message:'⚠ 已送審，但 LINE 沒推出去：'+ln.message+'\n請確認五樓電腦的 n8n、ngrok 有開'); })
     .withFailureHandler(function(e){ b.disabled=false; delete b.dataset.sure; b.textContent='再試一次'; m.textContent='失敗：'+e.message; })
     .webSubmit(id,note);
 }

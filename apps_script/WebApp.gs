@@ -359,8 +359,12 @@ function webSubmit(id, note) {
   } finally {
     lock.releaseLock();
   }
+  // 送審後自動推 LINE 審核卡片給主管（n8n lumi 06「遠端送審」入口，只推這一檔；R05）
+  var line = webCallN8n_('lumi-06', { source: 'apps-script', proposal: id });
   if (typeof refresh_ === 'function') { try { refresh_(); } catch (e) { console.warn(e); } }
-  return webGetData(false, false);
+  var out = webGetData(false, false);
+  out.lineNotice = { ok: line.ok, message: line.ok ? '已用 LINE 推給主管審核' : line.message };
+  return out;
 }
 
 function webLog_(ss, row) {
