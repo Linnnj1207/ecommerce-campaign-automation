@@ -1367,7 +1367,7 @@ function creativeBlock(c){
        (cr.story?'<figure><a href="'+esc(cr.story)+'"><img src="'+esc(cr.story)+'" loading="lazy"></a>限動直圖 9:16'+verTag(c,'直圖')+'</figure>':'<figure class="muted">○ 直圖未產出</figure>')+
        (cr.needVideo?(cr.video?'<figure><video src="'+esc(cr.video)+'" controls preload="metadata" playsinline></video>短影音（9:16）'+verTag(c,videoKey(c))+'</figure>':'<figure class="muted">○ 短影音未產出</figure>'):'')+
        '</div>';
-    if(DATA.role==='設計') h+=designImageControls(c);
+    if(DATA.role==='設計'||DATA.preview) h+=designImageControls(c); // 預覽模式也顯示設計的下載／上傳修改版
     if(DATA.role==='設計'||DATA.preview) h+=designConfirmControl(c);
     if(cr.ver&&cr.ver.cur) h+='<div class="note">素材檔名帶著核准版本，網頁會比對活動主檔的「核准版本」，一致才顯示「✔ 最新版」（R05），避免設計拿到舊版。</div>';
 if(cr.needVideo&&cr.script) h+='<div id="scr-'+c.id+'">'+scriptView(c)+'</div>';
