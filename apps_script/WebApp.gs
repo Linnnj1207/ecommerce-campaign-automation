@@ -218,6 +218,12 @@ square: files['方圖'] || '', story: files['直圖'] || '',
       } : null
     };
   });
+  // 素材往返審核：每檔每種素材還沒確認的意見數（活動卡顯示「💬 n 則待處理」）
+  var reviewOpen = webReviewOpenCounts_();
+  campaigns.forEach(function (c) {
+    var r = reviewOpen[c.id];
+    c.creative.reviewOpen = r && r.ver === c.review.approvedVersion ? r : {};
+  });
 
   if (role === '設計') {
     return {
@@ -1395,4 +1401,248 @@ function webDeckOverlap_(a, b) {
   var pa = String(a.period).split('–'), pb = String(b.period).split('–');
   var n = function (t) { var m = String(t).match(/(\d+)\/(\d+)/); return m ? Number(m[1]) * 100 + Number(m[2]) : 0; };
   return n(pa[0]) <= n(pb[1]) && n(pb[0]) <= n(pa[1]);
+}
+
+/* ---------------- 素材往返審核（企業回饋：素材往返重工、LINE 難追） ----------------
+ * 每張素材（方圖、直圖、短影音）一個審核頁：…/exec?id=D261203&review=方圖
+ * - 版本：每次素材內容變了（系統產出、設計上傳、還原、腳本重產）就存一份到雲端硬碟，編成 V1、V2…
+ * - 意見：可標在圖上（x、y 百分比）或影片秒數；狀態 待修改 → 已修改（設計上傳新版時勾選）→ 已確認（提意見的人）
+ * - LINE 只提醒＋附審核頁連結（n8n「lumi 素材審核通知」）
+ * 紀錄在試算表「素材審核紀錄」分頁，一列一個事件，不改其他分頁。
+ */
+var REVIEW_TAB = '素材審核紀錄';
+var REVIEW_HEAD = ['時間', '類型', '活動編號', '核准版本', '素材', '版次', '意見ID', '角色', '帳號', '內容',
+  '標記X', '標記Y', '秒數', '狀態', '檔案ID', '雜湊', '回應意見'];
+var REVIEW_FOLDER = 'lumi 素材版本（審核用）';
+var REVIEW_KINDS = ['方圖', '直圖', '短影音'];
+
+function webReviewSheet_() {
+  var ss = SpreadsheetApp.getActive();
+  var sh = ss.getSheetByName(REVIEW_TAB);
+  if (!sh) {
+    sh = ss.insertSheet(REVIEW_TAB);
+    sh.getRange(1, 1, 1, REVIEW_HEAD.length).setValues([REVIEW_HEAD]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function webReviewRows_(id, ver, kind) {
+  var sh = webReviewSheet_();
+  var n = sh.getLastRow();
+  if (n < 2) return [];
+  var v = sh.getRange(2, 1, n - 1, REVIEW_HEAD.length).getDisplayValues();
+  return v.map(function (r) {
+    var o = {}; REVIEW_HEAD.forEach(function (h, i) { o[h] = r[i]; }); return o;
+  }).filter(function (o) {
+    return (!id || o['活動編號'] === id) && (!ver || o['核准版本'] === ver) && (!kind || o['素材'] === kind);
+  });
+}
+
+function webReviewAppend_(o) {
+  o['時間'] = o['時間'] || Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm:ss');
+  webReviewSheet_().appendRow(REVIEW_HEAD.map(function (h) { return o[h] === undefined ? '' : o[h]; }));
+}
+
+/** 誰在操作：預覽模式沒有登入 → 用網頁上「我是」選的角色；正式上線依帳號 */
+function webReviewWho_(role) {
+  var real = webRole_();
+  var r = webPreview_() && ['主管', '行銷', '設計'].indexOf(role) >= 0 ? role : real;
+  var email = '';
+  try { email = Session.getActiveUser().getEmail() || ''; } catch (e) {}
+  return { role: r, email: email };
+}
+
+function webReviewCheck_(id, kind) {
+  if (!/^D\d{6}$/.test(String(id || ''))) throw new Error('活動編號格式不對');
+  if (REVIEW_KINDS.indexOf(kind) < 0) throw new Error('素材種類不對');
+}
+
+function webReviewCampaign_(id) {
+  var d = webGetData(false, false);
+  var c = (d.campaigns || []).filter(function (x) { return x.id === id; })[0];
+  if (!c) throw new Error('找不到 ' + id);
+  if (!c.approved) throw new Error(id + ' 還沒核准，沒有素材可以審核');
+  return c;
+}
+
+function webReviewSource_(c, kind) {
+  return kind === '方圖' ? c.creative.square : kind === '直圖' ? c.creative.story : c.creative.video;
+}
+
+/** 素材內容變了就存一版（雲端硬碟，知道連結的人可看，跟 GitHub 公開素材同等級） */
+function webReviewSnapshot_(c, kind, who, note, responds) {
+  var src = webReviewSource_(c, kind);
+  if (!src) return null;
+  var ver = c.review.approvedVersion || 'v1';
+  var res = UrlFetchApp.fetch(src, { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) return null;
+  var blob = res.getBlob();
+  var hash = Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, blob.getBytes())
+    .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+  var versions = webReviewRows_(c.id, ver, kind).filter(function (o) { return o['類型'] === '版本'; });
+  var last = versions[versions.length - 1];
+  if (last && last['雜湊'] === hash) return null;
+  var rev = 'V' + (versions.length + 1);
+  var folders = DriveApp.getFoldersByName(REVIEW_FOLDER);
+  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(REVIEW_FOLDER);
+  var ext = kind === '短影音' ? '.mp4' : '.png';
+  var file = folder.createFile(blob.setName(c.id + '_' + ver + '_' + kind + '_' + rev + ext));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  webReviewAppend_({ '類型': '版本', '活動編號': c.id, '核准版本': ver, '素材': kind, '版次': rev,
+    '角色': who ? who.role : '系統', '帳號': who ? who.email : '', '內容': note || (versions.length ? '素材已更新' : '核准後系統產出'),
+    '檔案ID': file.getId(), '雜湊': hash, '回應意見': (responds || []).join(',') });
+  return rev;
+}
+
+function webReviewUrl_(id, kind) {
+  return ScriptApp.getService().getUrl() + '?id=' + id + '&review=' + encodeURIComponent(kind);
+}
+
+function webReviewNotify_(to, text, id, kind) {
+  to = (to || []).filter(function (r, i, a) { return r && a.indexOf(r) === i; });
+  if (!to.length) return { ok: true };
+  return webCallN8n_('lumi-review-notice', { source: 'apps-script', to: to,
+    text: text + '\n👉 打開審核頁：' + webReviewUrl_(id, kind) });
+}
+
+/** 審核頁要的資料；順便檢查素材有沒有變（變了就自動存新版） */
+function webReview(id, kind) {
+  requireWebRole_(['主管', '行銷', '設計']);
+  webReviewCheck_(id, kind);
+  var c = webReviewCampaign_(id);
+  var ver = c.review.approvedVersion || 'v1';
+  var lock = LockService.getDocumentLock();
+  if (lock.tryLock(15000)) {
+    try { webReviewSnapshot_(c, kind, null, '', []); } catch (e) { console.warn('素材存版失敗：' + e); }
+    finally { lock.releaseLock(); }
+  }
+  var rows = webReviewRows_(id, ver, kind);
+  var versions = rows.filter(function (o) { return o['類型'] === '版本'; }).map(function (o) {
+    var fid = o['檔案ID'];
+    return { rev: o['版次'], role: o['角色'], email: o['帳號'], time: o['時間'], note: o['內容'],
+      responds: o['回應意見'] ? o['回應意見'].split(',') : [],
+      img: kind === '短影音' ? '' : 'https://lh3.googleusercontent.com/d/' + fid,
+      play: kind === '短影音' ? 'https://drive.google.com/file/d/' + fid + '/preview' : '',
+      download: 'https://drive.google.com/uc?export=download&id=' + fid };
+  });
+  var comments = {}, order = [];
+  rows.forEach(function (o) {
+    var cid = o['意見ID'];
+    if (o['類型'] === '意見') {
+      comments[cid] = { cid: cid, no: order.length + 1, rev: o['版次'], role: o['角色'], email: o['帳號'], time: o['時間'],
+        text: o['內容'], x: o['標記X'], y: o['標記Y'], sec: o['秒數'], status: '待修改', replies: [], fixedIn: '' };
+      order.push(cid);
+    } else if (comments[cid] && o['類型'] === '回覆') {
+      comments[cid].replies.push({ role: o['角色'], time: o['時間'], text: o['內容'] });
+    } else if (comments[cid] && o['類型'] === '狀態') {
+      comments[cid].status = o['狀態'];
+      if (o['狀態'] === '已修改') comments[cid].fixedIn = o['版次'];
+      if (o['內容']) comments[cid].replies.push({ role: o['角色'], time: o['時間'], text: o['內容'] });
+    }
+  });
+  return {
+    id: id, name: c.name, ver: ver, kind: kind, period: c.period,
+    current: versions.length ? versions[versions.length - 1].rev : '',
+    live: webReviewSource_(c, kind),
+    versions: versions,
+    comments: order.map(function (k) { return comments[k]; }),
+    canUpload: kind !== '短影音',
+    me: webRole_(), preview: !!webPreview_()
+  };
+}
+
+function webReviewComment(id, kind, rev, text, x, y, sec, role) {
+  requireWebRole_(['主管', '行銷', '設計']);
+  webReviewCheck_(id, kind);
+  text = String(text || '').trim();
+  if (!text) throw new Error('請先寫意見');
+  if (text.length > 500) throw new Error('意見請在 500 字以內');
+  var c = webReviewCampaign_(id), who = webReviewWho_(role);
+  var cid = 'C' + new Date().getTime().toString(36);
+  var num = function (v, max) { var n = Number(v); return v === '' || v === null || isNaN(n) ? '' : Math.max(0, Math.min(max, Math.round(n * 10) / 10)); };
+  webReviewAppend_({ '類型': '意見', '活動編號': id, '核准版本': c.review.approvedVersion || 'v1', '素材': kind,
+    '版次': String(rev || ''), '意見ID': cid, '角色': who.role, '帳號': who.email, '內容': text,
+    '標記X': num(x, 100), '標記Y': num(y, 100), '秒數': num(sec, 600), '狀態': '待修改' });
+  var to = who.role === '設計' ? ['行銷'] : ['設計'];
+  var line = webReviewNotify_(to, '🖍 ' + id + ' ' + c.name + '｜' + kind + ' 有新意見（' + who.role + '）\n「' + text.slice(0, 60) + '」', id, kind);
+  var out = webReview(id, kind); out.notice = line; return out;
+}
+
+function webReviewReply(id, kind, cid, text, role) {
+  requireWebRole_(['主管', '行銷', '設計']);
+  webReviewCheck_(id, kind);
+  text = String(text || '').trim();
+  if (!text) throw new Error('請先寫回覆');
+  var c = webReviewCampaign_(id), who = webReviewWho_(role);
+  var base = webReviewRows_(id, c.review.approvedVersion || 'v1', kind).filter(function (o) { return o['類型'] === '意見' && o['意見ID'] === cid; })[0];
+  if (!base) throw new Error('找不到這則意見');
+  webReviewAppend_({ '類型': '回覆', '活動編號': id, '核准版本': c.review.approvedVersion || 'v1', '素材': kind,
+    '意見ID': cid, '角色': who.role, '帳號': who.email, '內容': text.slice(0, 500) });
+  var to = who.role === base['角色'] ? ['設計'] : [base['角色']];
+  var line = webReviewNotify_(to, '💬 ' + id + '｜' + kind + ' 意見有新回覆（' + who.role + '）\n「' + text.slice(0, 60) + '」', id, kind);
+  var out = webReview(id, kind); out.notice = line; return out;
+}
+
+/** 提意見的人確認（已確認）或退回再改（待修改） */
+function webReviewStatus(id, kind, cid, status, role) {
+  requireWebRole_(['主管', '行銷', '設計']);
+  webReviewCheck_(id, kind);
+  if (['已確認', '待修改'].indexOf(status) < 0) throw new Error('狀態不對');
+  var c = webReviewCampaign_(id), who = webReviewWho_(role), ver = c.review.approvedVersion || 'v1';
+  var rows = webReviewRows_(id, ver, kind);
+  if (!rows.some(function (o) { return o['類型'] === '意見' && o['意見ID'] === cid; })) throw new Error('找不到這則意見');
+  webReviewAppend_({ '類型': '狀態', '活動編號': id, '核准版本': ver, '素材': kind, '意見ID': cid,
+    '角色': who.role, '帳號': who.email, '狀態': status });
+  var data = webReview(id, kind);
+  var left = data.comments.filter(function (x) { return x.status !== '已確認'; }).length;
+  var no = (data.comments.filter(function (x) { return x.cid === cid; })[0] || {}).no || '';
+  data.notice = webReviewNotify_(['設計'], (status === '已確認' ? '✅ ' : '↩ ') + id + '｜' + kind + ' 意見 ' + no + ' ' +
+    (status === '已確認' ? '已確認' : '要再修改') + '（' + who.role + '），還有 ' + left + ' 則未確認', id, kind);
+  return data;
+}
+
+/** 設計在審核頁上傳（或還原）後：存新版、把勾選的意見改成已修改、通知提意見的人 */
+function webReviewUploaded(id, kind, responds, note, role) {
+  requireWebRole_(['設計']);
+  webReviewCheck_(id, kind);
+  var c = webReviewCampaign_(id), who = webReviewWho_(role), ver = c.review.approvedVersion || 'v1';
+  responds = (responds || []).map(String).filter(function (x) { return /^C[0-9a-z]+$/.test(x); });
+  var rev = webReviewSnapshot_(c, kind, who, String(note || '').slice(0, 200) || '設計上傳修改版', responds);
+  var rows = webReviewRows_(id, ver, kind);
+  var authors = [];
+  responds.forEach(function (cid) {
+    var base = rows.filter(function (o) { return o['類型'] === '意見' && o['意見ID'] === cid; })[0];
+    if (!base) return;
+    authors.push(base['角色']);
+    webReviewAppend_({ '類型': '狀態', '活動編號': id, '核准版本': ver, '素材': kind, '意見ID': cid, '版次': rev || '',
+      '角色': who.role, '帳號': who.email, '狀態': '已修改', '內容': note ? String(note).slice(0, 200) : '' });
+  });
+  var data = webReview(id, kind);
+  var nos = data.comments.filter(function (x) { return responds.indexOf(x.cid) >= 0; }).map(function (x) { return x.no; });
+  data.notice = webReviewNotify_(authors.length ? authors : ['行銷'], '🎨 設計已上傳 ' + id + ' ' + c.name + '｜' + kind + ' ' + (data.current || '') +
+    (nos.length ? '\n回應意見 ' + nos.join('、') + '，請確認' : '\n請確認新版'), id, kind);
+  return data;
+}
+
+/** 活動卡用：每檔每種素材還沒確認的意見數 */
+function webReviewOpenCounts_() {
+  var out = {};
+  try {
+    var rows = webReviewRows_('', '', '');
+    var st = {};
+    rows.forEach(function (o) {
+      var k = o['活動編號'] + '|' + o['核准版本'] + '|' + o['素材'];
+      if (o['類型'] === '意見') st[k + '|' + o['意見ID']] = '待修改';
+      if (o['類型'] === '狀態' && st[k + '|' + o['意見ID']] !== undefined) st[k + '|' + o['意見ID']] = o['狀態'];
+    });
+    Object.keys(st).forEach(function (k) {
+      if (st[k] === '已確認') return;
+      var p = k.split('|'), id = p[0], ver = p[1], kind = p[2];
+      out[id] = out[id] || { ver: ver };
+      if (out[id].ver !== ver) return;
+      out[id][kind] = (out[id][kind] || 0) + 1;
+    });
+  } catch (e) { console.warn(e); }
+  return out;
 }

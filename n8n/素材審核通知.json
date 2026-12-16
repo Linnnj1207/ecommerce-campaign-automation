@@ -1,0 +1,134 @@
+{
+  "name": "lumi 素材審核通知",
+  "nodes": [
+    {
+      "id": "0468e103-c24c-4d29-b606-48b78a1cd558",
+      "name": "說明",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -220
+      ],
+      "parameters": {
+        "width": 720,
+        "height": 180,
+        "content": "## lumi 素材審核通知\n網頁「素材審核頁」有新意見、設計上傳新版、意見確認時呼叫 /webhook/lumi-review-notice（帶 to：主管／行銷／設計、text）。\nLINE 只負責提醒並附審核頁連結，討論內容都留在網頁（企業回饋）。LINE userId 跟 lumi 06「設定」同一組，換人時兩邊一起改。"
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lumi-review-notice",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "4b17c735-f257-48b1-9574-a5dafa42099a",
+      "name": "收到審核通知",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7b777fe0-1b3d-4a3a-8671-0d314632e63d",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "LumiRemoteKey",
+          "name": "lumi 遠端觸發金鑰"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== 設定：只要改這裡 =====\nconst cfg = {\n  sheetId: '1gLm84Bk_iQtzSBE9yQAPc2iKM96GsvvOqMyq9qHd3Xc',            // 活動主檔試算表 ID（網址 /d/ 和 /edit 中間那串）\n  tab: '活動主檔',\n  gid: '408783708',\n  approvers: ['REPLACE_WITH_LINE_USER_ID_1'],          // 可以按核准/退回的人（Allen 的 userId），空的時候任何人都能按（只限測試）\n  allen: 'REPLACE_WITH_LINE_USER_ID_1',              // 送審卡片要推給誰（Allen 的 userId）\n  marketing: 'REPLACE_WITH_LINE_USER_ID_2',          // 行銷的 userId\n  designer: 'REPLACE_WITH_LINE_USER_ID_3',           // 設計師的 userId\n  approverName: 'Allen',\n  webUrl: 'https://script.google.com/macros/s/AKfycbw6qL0Fsl-2xQnqWqxYgGEwut36M6ilquyisidjD7no5LEVSbxeSUHemaHVPbjYiCMI/exec',  // 活動網頁（通知裡的連結點開是網頁，?id= 自動展開該檔）\n};\nreturn $input.all().map(i => ({ json: { ...i.json, cfg } }));\n"
+      },
+      "id": "cde1dc0d-4a31-43c2-a394-e0457066ea3b",
+      "name": "設定",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "id": "69fd54ad-747f-48cf-bbe7-44a66e55a485",
+      "name": "做成通知",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// 網頁素材審核頁送來的提醒：依角色找 LINE userId（用 lumi 06「設定」同一組）\nconst cfg = $('設定').first().json.cfg || {};\nconst b = $('收到審核通知').first().json.body || {};\nconst ids = { '主管': cfg.allen, '行銷': cfg.marketing, '設計': cfg.designer };\nconst to = [...new Set([].concat(b.to || []).map(r => ids[r]).filter(Boolean))];\nconst text = String(b.text || '').slice(0, 4500);\nif (!text) return [];\nreturn to.map(id => ({ json: { url: 'https://api.line.me/v2/bot/message/push', body: { to: id, messages: [{ type: 'text', text }] } } }));"
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {}
+      },
+      "id": "6fc8a706-d94b-4960-976f-689baf6ae9a2",
+      "name": "LINE 推送",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pW35AeLC2GIhMLb7",
+          "name": "Header Auth account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "收到審核通知": {
+      "main": [
+        [
+          {
+            "node": "設定",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "設定": {
+      "main": [
+        [
+          {
+            "node": "做成通知",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "做成通知": {
+      "main": [
+        [
+          {
+            "node": "LINE 推送",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": true
+}

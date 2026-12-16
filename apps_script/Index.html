@@ -98,6 +98,37 @@
   #toc button:hover{background:#ece6e1;color:var(--ink)}
   #toc button[aria-current="page"]{background:var(--brand);color:#fff}
   #app h2{scroll-margin-top:64px}
+  /* 素材往返審核頁 */
+  #rv{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto}
+  .rv-top{position:sticky;top:0;z-index:2;background:var(--brand);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .rv-top b{font-size:17px}.rv-sub{font-size:12px;opacity:.85}
+  .rv-x{background:#fff;color:var(--brand);border:0;border-radius:99px;padding:6px 14px;font-weight:600;cursor:pointer}
+  .rv-load{padding:40px;text-align:center;color:var(--mute)}
+  .rv-body{display:flex;gap:16px;padding:16px;flex-wrap:wrap;align-items:flex-start}
+  .rv-left{flex:0 0 auto;max-width:100%}.rv-right{flex:1;min-width:300px}
+  .rv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .rv-tabs button{font-size:12px;border:1px solid var(--line);background:#fff;border-radius:14px;padding:3px 11px;cursor:pointer;color:var(--mute)}
+  .rv-tabs button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .rv-imgwrap{position:relative;display:inline-block;cursor:crosshair;line-height:0}
+  .rv-big{max-width:min(460px,92vw);max-height:72vh;border-radius:8px;display:block}
+  video.rv-big,iframe.rv-big{width:min(360px,92vw);height:640px;border:0;background:#000}
+  .rv-small{width:220px;border-radius:6px;display:block}iframe.rv-small,video.rv-small{height:390px;border:0;background:#000}
+  .rv-cmp{display:flex;gap:10px}.rv-cmp select{margin-bottom:4px}
+  .rv-pin{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;color:#fff;font:700 13px/22px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+  .rv-pbad{background:var(--bad)}.rv-pwarn{background:var(--warn)}.rv-pok{background:var(--ok)}.rv-pnew{background:#333}
+  .rv-hint{font-size:12px;color:var(--mute);margin-top:6px}
+  .rv-card{margin-bottom:12px}.rv-card h4{margin:0 0 8px}
+  .rv-flow{font-size:12px;color:var(--mute);margin-bottom:10px}
+  .rv-st{font-size:11px;border-radius:10px;padding:1px 8px;font-weight:700}
+  .rv-bad{background:var(--badbg);color:var(--bad)}.rv-warn{background:var(--warnbg);color:var(--warn)}.rv-ok{background:var(--okbg);color:var(--ok)}
+  .rv-cm{border-left:3px solid var(--line);padding:8px 10px;margin-bottom:9px;background:#fbfaf9;border-radius:0 8px 8px 0}
+  .rv-bbad{border-color:var(--bad)}.rv-bwarn{border-color:var(--warn)}.rv-bok{border-color:var(--ok)}
+  .rv-h{font-size:12px;color:var(--mute);display:flex;justify-content:space-between;gap:8px;align-items:center}
+  .rv-x2{margin:4px 0}.rv-re{font-size:12.5px;color:#5b524c;margin-top:4px;padding-left:10px;border-left:2px solid var(--line)}
+  .rv-act{font-size:12px;margin-top:5px}.rv-act a{color:var(--brand)}
+  .rv-new textarea{width:100%;margin:6px 0}.rv-me{font-size:13px}.rv-chk{display:block;font-size:12.5px}
+  .rv-tbl{width:100%;border-collapse:collapse;font-size:12.5px}.rv-tbl td,.rv-tbl th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+  .rv-link{font-size:12px;color:var(--brand)}
   #totop{position:fixed;right:22px;bottom:22px;z-index:30;background:var(--brand);color:#fff;border:0;border-radius:99px;padding:10px 16px;font-weight:600;font-size:13px;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15);opacity:0;pointer-events:none;transition:opacity .25s}
   #totop.show{opacity:1;pointer-events:auto}
   #loading{padding:80px;text-align:center;color:var(--mute)}
@@ -1302,9 +1333,10 @@ function card(c,i){
 }
 /* LINE 通知連結帶 ?id=D261204：讀完資料後自動展開那一檔活動並捲過去 */
 var URL_ID=null;
-try{ google.script.url.getLocation(function(l){ URL_ID=(l.parameter&&l.parameter.id)||null; if(DATA) openFromUrl(); }); }catch(e){}
+try{ google.script.url.getLocation(function(l){ URL_ID=(l.parameter&&l.parameter.id)||null; URL_REVIEW=(l.parameter&&l.parameter.review)||null; if(DATA) openFromUrl(); }); }catch(e){}
 function openFromUrl(){
   if(!URL_ID||!DATA) return;
+  if(URL_REVIEW){ var rk=URL_REVIEW; URL_REVIEW=null; openReview(URL_ID,rk); }
   var i=DATA.campaigns.map(function(x){return x.id}).indexOf(URL_ID); URL_ID=null;
   if(i<0) return;
   var el=document.getElementById('c'+i);
@@ -1363,9 +1395,9 @@ function creativeBlock(c){
   else{
     var cr=c.creative;
     h+='<div class="media">'+
-       (cr.square?'<figure><a href="'+esc(cr.square)+'"><img src="'+esc(cr.square)+'" loading="lazy"></a>方圖 1:1'+verTag(c,'方圖')+'</figure>':'<figure class="muted">○ 方圖未產出</figure>')+
-       (cr.story?'<figure><a href="'+esc(cr.story)+'"><img src="'+esc(cr.story)+'" loading="lazy"></a>限動直圖 9:16'+verTag(c,'直圖')+'</figure>':'<figure class="muted">○ 直圖未產出</figure>')+
-       (cr.needVideo?(cr.video?'<figure><video src="'+esc(cr.video)+'" controls preload="metadata" playsinline></video>短影音（9:16）'+verTag(c,videoKey(c))+'</figure>':'<figure class="muted">○ 短影音未產出</figure>'):'')+
+       (cr.square?'<figure><a href="'+esc(cr.square)+'"><img src="'+esc(cr.square)+'" loading="lazy"></a>方圖 1:1'+verTag(c,'方圖')+reviewLink(c,'方圖')+'</figure>':'<figure class="muted">○ 方圖未產出</figure>')+
+       (cr.story?'<figure><a href="'+esc(cr.story)+'"><img src="'+esc(cr.story)+'" loading="lazy"></a>限動直圖 9:16'+verTag(c,'直圖')+reviewLink(c,'直圖')+'</figure>':'<figure class="muted">○ 直圖未產出</figure>')+
+       (cr.needVideo?(cr.video?'<figure><video src="'+esc(cr.video)+'" controls preload="metadata" playsinline></video>短影音（9:16）'+verTag(c,videoKey(c))+reviewLink(c,'短影音')+'</figure>':'<figure class="muted">○ 短影音未產出</figure>'):'')+
        '</div>';
     if(DATA.role==='設計'||DATA.preview) h+=designImageControls(c); // 預覽模式也顯示設計的下載／上傳修改版
     if(DATA.role==='設計'||DATA.preview) h+=designConfirmControl(c);
@@ -1524,6 +1556,163 @@ function restoreDesignImage(button){
     reopen(DATA,campaign.id);
     var detail=document.getElementById('c'+DATA.campaigns.indexOf(campaign));
     detail.querySelector('[data-kind="'+kind+'"] [role=status]').textContent='已還原並同步上一版。';
+  });
+}
+/* ---------------- 素材往返審核頁（企業回饋） ----------------
+ * …/exec?id=D261203&review=方圖 直接打開；活動卡素材下「💬 審核」也會打開同一頁。
+ * 版本切換／任兩版並排、在圖上點位置留意見（短影音用秒數）、意見狀態 待修改→已修改→已確認、下載各版、設計上傳修改版。
+ */
+var RV=null, RV_PIN=null, RV_SHOW='', RV_CMP=null, RV_DIRTY=false, URL_REVIEW=null;
+function rvMe(){ try{ return localStorage.getItem('lumi_me')||''; }catch(e){ return ''; } }
+function rvSetMe(v){ try{ localStorage.setItem('lumi_me',v); }catch(e){} }
+function reviewLink(c,kind){
+  var n=((c.creative.reviewOpen||{})[kind])||0;
+  return '<div style="margin-top:4px"><a href="javascript:void 0" class="rv-link" onclick="openReview(\''+esc(c.id)+'\',\''+kind+'\')">💬 審核'+
+    (n?'<b style="color:var(--bad)">（'+n+' 則待處理）</b>':'')+'</a></div>';
+}
+function openReview(id,kind){
+  var o=document.getElementById('rv');
+  if(!o){ o=document.createElement('div'); o.id='rv'; document.body.appendChild(o); }
+  o.hidden=false; document.body.style.overflow='hidden';
+  o.innerHTML='<div class="rv-top"><b>'+esc(id)+'｜'+esc(kind)+'</b><button class="rv-x" onclick="closeReview()">✕ 關閉</button></div><div class="rv-load">讀取素材與意見中…（第一次打開會先存一份目前版本，約 5–15 秒）</div>';
+  RV=null; RV_PIN=null; RV_SHOW=''; RV_CMP=null;
+  google.script.run.withSuccessHandler(function(d){ RV=d; RV_SHOW=d.current; renderReview(); })
+    .withFailureHandler(function(e){ o.querySelector('.rv-load').textContent='讀取失敗：'+e.message; })
+    .webReview(id,kind);
+}
+function closeReview(){
+  var o=document.getElementById('rv'); if(o){ o.hidden=true; o.innerHTML=''; }
+  document.body.style.overflow='';
+  if(RV_DIRTY){ RV_DIRTY=false; load(true); }
+}
+function rvVer(rev){ return (RV.versions||[]).filter(function(v){return v.rev===rev;})[0]||null; }
+function rvStatusBadge(s){ var k=s==='已確認'?'ok':s==='已修改'?'warn':'bad'; return '<span class="rv-st rv-'+k+'">'+esc(s)+'</span>'; }
+function rvSec(s){ s=Number(s)||0; return Math.floor(s/60)+':'+('0'+Math.floor(s%60)).slice(-2); }
+function rvMedia(v,big){
+  if(!v) return '<div class="muted">（還沒有版本）</div>';
+  if(RV.kind==='短影音'){
+    var latest=v.rev===RV.current&&RV.live;
+    return latest?'<video id="rv-video" src="'+esc(RV.live)+'" controls playsinline preload="metadata" class="'+(big?'rv-big':'rv-small')+'"></video>':
+      '<iframe src="'+esc(v.play)+'" class="'+(big?'rv-big':'rv-small')+'" allow="autoplay"></iframe>';
+  }
+  var src=(v.rev===RV.current&&RV.live)?RV.live:v.img;
+  if(!big) return '<img src="'+esc(src)+'" class="rv-small">';
+  var pins=(RV.comments||[]).filter(function(c){return c.x!==''&&c.y!=='';}).map(function(c){
+    var k=c.status==='已確認'?'ok':c.status==='已修改'?'warn':'bad';
+    return '<span class="rv-pin rv-p'+k+'" style="left:'+c.x+'%;top:'+c.y+'%" title="'+esc(c.text)+'">'+c.no+'</span>';
+  }).join('')+(RV_PIN?'<span class="rv-pin rv-pnew" style="left:'+RV_PIN.x+'%;top:'+RV_PIN.y+'%">＋</span>':'');
+  return '<div class="rv-imgwrap" onclick="rvPin(event,this)"><img src="'+esc(src)+'" class="rv-big">'+pins+'</div>';
+}
+function rvPin(ev,el){
+  var r=el.getBoundingClientRect();
+  RV_PIN={x:Math.round((ev.clientX-r.left)/r.width*1000)/10, y:Math.round((ev.clientY-r.top)/r.height*1000)/10};
+  renderReview(); var t=document.getElementById('rv-text'); if(t) t.focus();
+}
+function renderReview(){
+  var d=RV, o=document.getElementById('rv'); if(!d||!o) return;
+  var cur=rvVer(d.current), show=rvVer(RV_SHOW)||cur;
+  var h='<div class="rv-top"><div><b>'+esc(d.name)+'｜'+esc(d.kind)+'</b><div class="rv-sub">'+esc(d.id)+'｜核准 '+esc(d.ver)+'｜'+esc(d.period)+
+    (cur?'｜目前素材 '+esc(cur.rev)+'（'+esc(cur.role)+' '+esc(String(cur.time).slice(5,16))+'）':'')+'</div></div>'+
+    '<button class="rv-x" onclick="closeReview()">✕ 關閉</button></div>';
+  if(d.notice&&!d.notice.ok) h+='<div class="err" style="margin:10px 16px 0">⚠ 已存檔，但 LINE 通知沒送出：'+esc(d.notice.message)+'</div>';
+  h+='<div class="rv-body"><div class="rv-left">';
+  // 版本頁籤
+  h+='<div class="rv-tabs">'+(d.versions||[]).slice().reverse().map(function(v){
+      return '<button class="'+(RV_CMP===null&&show&&v.rev===show.rev?'on':'')+'" onclick="RV_SHOW=\''+v.rev+'\';RV_CMP=null;renderReview()">'+esc(v.rev)+(v.rev===d.current?' 最新':'')+'</button>';
+    }).join('')+((d.versions||[]).length>1?'<button class="'+(RV_CMP?'on':'')+'" onclick="RV_CMP=RV_CMP||{a:RV.versions[RV.versions.length-2].rev,b:RV.current};renderReview()">兩版並排</button>':'')+'</div>';
+  if(RV_CMP){
+    var opts=function(sel,which){ return '<select onchange="RV_CMP.'+which+'=this.value;renderReview()">'+(d.versions||[]).map(function(v){return '<option'+(v.rev===sel?' selected':'')+'>'+esc(v.rev)+'</option>';}).join('')+'</select>'; };
+    h+='<div class="rv-cmp"><div>'+opts(RV_CMP.a,'a')+rvMedia(rvVer(RV_CMP.a),false)+'</div><div>'+opts(RV_CMP.b,'b')+rvMedia(rvVer(RV_CMP.b),false)+'</div></div>';
+  } else {
+    h+=rvMedia(show,true);
+    h+='<div class="rv-hint">'+(d.kind==='短影音'?'▶ 播到要改的地方按暫停，再寫意見，會自動記下秒數（只有最新版可以記秒數）':'👆 點圖片任何位置會加一個標記，再寫意見；不點就是整張圖的意見')+'</div>';
+    if(show) h+='<div class="rv-hint"><a href="'+esc(show.download)+'" target="_blank" rel="noopener">⬇ 下載 '+esc(show.rev)+'</a></div>';
+  }
+  h+='</div><div class="rv-right">';
+  // 意見
+  var cs=d.comments||[], cnt={待修改:0,已修改:0,已確認:0}; cs.forEach(function(c){cnt[c.status]=(cnt[c.status]||0)+1;});
+  h+='<div class="card rv-card"><h4>意見（'+cs.length+'）<small class="muted">　待修改 '+cnt['待修改']+'｜已修改 '+cnt['已修改']+'｜已確認 '+cnt['已確認']+'</small></h4>'+
+     '<div class="rv-flow">'+rvStatusBadge('待修改')+' → 設計上傳新版 '+rvStatusBadge('已修改')+' → 提意見的人確認 '+rvStatusBadge('已確認')+'</div>';
+  cs.forEach(function(c){
+    var where=c.sec!==''?'⏱ '+rvSec(c.sec):(c.x!==''?'📍 標記 '+c.no:'整張');
+    h+='<div class="rv-cm rv-b'+(c.status==='已確認'?'ok':c.status==='已修改'?'warn':'bad')+'"><div class="rv-h"><span><b>'+c.no+'</b>　'+esc(c.role)+'｜'+esc(String(c.time).slice(5,16))+'｜'+esc(c.rev)+'｜'+where+'</span>'+
+       rvStatusBadge(c.status+(c.status==='已修改'&&c.fixedIn?'（'+c.fixedIn+'）':''))+'</div><div class="rv-x2">'+esc(c.text)+'</div>'+
+       c.replies.map(function(r){return '<div class="rv-re">'+esc(r.role)+'｜'+esc(String(r.time).slice(5,16))+'：'+esc(r.text)+'</div>';}).join('')+
+       '<div class="rv-act">'+(c.status!=='已確認'?'<a href="javascript:void 0" onclick="rvStatus(\''+c.cid+'\',\'已確認\')">✔ 確認</a>　':'')+
+       (c.status!=='待修改'?'<a href="javascript:void 0" onclick="rvStatus(\''+c.cid+'\',\'待修改\')">↩ 要再改</a>　':'')+
+       '<a href="javascript:void 0" onclick="rvReplyBox(\''+c.cid+'\')">💬 回覆</a></div><div id="rr-'+c.cid+'"></div></div>';
+  });
+  var meSel=d.preview?'<label class="rv-me">我是 <select onchange="rvSetMe(this.value)">'+['','主管','行銷','設計'].map(function(r){return '<option'+(r===rvMe()?' selected':'')+' value="'+r+'">'+(r||'請選擇')+'</option>';}).join('')+'</select></label>':'';
+  h+='<div class="rv-new">'+meSel+(RV_PIN?'<div class="rv-hint">📍 已標記位置（'+RV_PIN.x+'%, '+RV_PIN.y+'%）<a href="javascript:void 0" onclick="RV_PIN=null;renderReview()">取消標記</a></div>':'')+
+     '<textarea id="rv-text" rows="3" placeholder="寫下意見…"></textarea><button class="btn-main" id="rv-send" onclick="rvSend()">送出意見</button><span class="muted" id="rv-msg"></span></div></div>';
+  // 設計上傳修改版（沿用原本的上傳流程）
+  if(d.canUpload&&(DATA.role==='設計'||DATA.preview)){
+    var open=cs.filter(function(c){return c.status==='待修改';});
+    h+='<div class="card rv-card" data-campaign="'+esc(d.id)+'" data-kind="'+esc(d.kind)+'"><h4>設計上傳修改版</h4>'+
+       '<label>選擇圖片（原圖，系統會自動加字）<input type="file" accept="image/png,image/jpeg,image/webp" onchange="previewDesignImage(this)"></label>'+
+       '<img alt="修改版預覽" hidden style="max-width:200px;display:none;margin-top:8px">'+
+       (open.length?'<div class="rv-hint">這版回應了哪些意見：</div>'+open.map(function(c){return '<label class="rv-chk"><input type="checkbox" value="'+c.cid+'"> '+c.no+'　'+esc(c.text.slice(0,40))+'</label>';}).join(''):'')+
+       '<input type="text" id="rv-note" placeholder="這版改了什麼（選填）" style="width:100%;margin-top:6px">'+
+       '<button type="button" class="btn-s ok" hidden onclick="rvUpload(this)">確認上傳</button> '+
+       '<button type="button" class="btn-s" onclick="rvRestore(this)">還原上一版</button><p class="muted" role="status"></p></div>';
+  }
+  // 版本紀錄
+  h+='<div class="card rv-card"><h4>版本紀錄</h4><table class="rv-tbl"><tr><th>版次</th><th>誰</th><th>時間</th><th>說明</th><th></th></tr>'+
+     (d.versions||[]).slice().reverse().map(function(v){
+       var re=v.responds.length?'（回應意見 '+cs.filter(function(c){return v.responds.indexOf(c.cid)>=0;}).map(function(c){return c.no;}).join('、')+'）':'';
+       return '<tr><td><b>'+esc(v.rev)+'</b></td><td>'+esc(v.role)+'</td><td>'+esc(String(v.time).slice(5,16))+'</td><td>'+esc(v.note)+re+'</td><td><a href="'+esc(v.download)+'" target="_blank" rel="noopener">下載</a></td></tr>';
+     }).join('')+'</table></div>';
+  h+='</div></div>';
+  o.innerHTML=h;
+}
+function rvWho(){ if(!RV.preview) return ''; var m=rvMe(); if(!m){ alert('請先在「我是」選你的角色'); return null; } return m; }
+function rvDone(d){ RV=d; RV_PIN=null; RV_DIRTY=true; if(!rvVer(RV_SHOW)) RV_SHOW=d.current; renderReview(); }
+function rvFail(e){ alert('⚠ '+e.message); renderReview(); }
+function rvSend(){
+  var me=rvWho(); if(me===null) return;
+  var t=document.getElementById('rv-text').value.trim(); if(!t){ alert('請先寫意見'); return; }
+  var sec='', v=document.getElementById('rv-video'); if(v&&v.currentTime>0) sec=Math.round(v.currentTime*10)/10;
+  var b=document.getElementById('rv-send'); b.disabled=true; b.textContent='送出中…';
+  google.script.run.withSuccessHandler(rvDone).withFailureHandler(rvFail)
+    .webReviewComment(RV.id,RV.kind,RV_SHOW||RV.current,t,RV_PIN?RV_PIN.x:'',RV_PIN?RV_PIN.y:'',sec,me);
+}
+function rvStatus(cid,st){
+  var me=rvWho(); if(me===null) return;
+  google.script.run.withSuccessHandler(rvDone).withFailureHandler(rvFail).webReviewStatus(RV.id,RV.kind,cid,st,me);
+}
+function rvReplyBox(cid){
+  document.getElementById('rr-'+cid).innerHTML='<textarea rows="2" id="rrt-'+cid+'" style="width:100%"></textarea><button class="btn-s" onclick="rvReply(\''+cid+'\')">送出回覆</button>';
+}
+function rvReply(cid){
+  var me=rvWho(); if(me===null) return;
+  var t=document.getElementById('rrt-'+cid).value.trim(); if(!t) return;
+  google.script.run.withSuccessHandler(rvDone).withFailureHandler(rvFail).webReviewReply(RV.id,RV.kind,cid,t,me);
+}
+function rvAfterImage(panel,status){
+  var responds=[].map.call(panel.querySelectorAll('.rv-chk input:checked'),function(x){return x.value;});
+  var note=(document.getElementById('rv-note')||{}).value||'';
+  status.textContent='新版已同步，正在記錄版本與通知…';
+  google.script.run.withSuccessHandler(rvDone).withFailureHandler(rvFail).webReviewUploaded(RV.id,RV.kind,responds,note,rvMe()||'設計');
+}
+function rvUpload(button){
+  var panel=button.closest('[data-kind]'), input=panel.querySelector('input[type=file]'), file=input.files[0];
+  if(!file) return;
+  var reader=new FileReader();
+  reader.onload=function(){
+    designImageRequest(panel,'upload',String(reader.result).split(',')[1],function(result,status){
+      if(!result.commit){ status.textContent='圖片內容與現有版本相同，沒有新增版本。'; return; }
+      rvAfterImage(panel,status);
+    });
+  };
+  reader.readAsDataURL(file);
+}
+function rvRestore(button){
+  var panel=button.closest('[data-kind]');
+  if(!confirm('要還原上一版嗎？還原後會變成新的版次並記在版本紀錄。')) return;
+  var note=document.getElementById('rv-note'); if(note&&!note.value) note.value='還原上一版';
+  designImageRequest(panel,'restore',null,function(result,status){
+    if(!result.commit){ status.textContent='上一版已同步。'; }
+    rvAfterImage(panel,status);
   });
 }
 function renderDesign(d){
