@@ -1617,7 +1617,8 @@ function scriptSave(id,confirm,fromView){
   }
   var note=(document.getElementById('scn-'+id)||{}).value||'';
   m.style.color=''; m.textContent='儲存中…';
-  google.script.run.withSuccessHandler(function(d){ reopen(d,id); })
+  google.script.run.withSuccessHandler(function(d){ reopen(d,id);
+      var sn=d.scriptNotice; if(sn) alert(sn.ok?'✅ '+sn.message:'⚠ 腳本已確認，但沒辦法馬上重做短影音：'+sn.message+'\n系統每 15 分鐘的例行檢查仍會處理'); })
     .withFailureHandler(function(e){ m.textContent=e.message; m.style.color='var(--bad)'; })
     .webSaveScript(id,rows,!!confirm,note);
 }
